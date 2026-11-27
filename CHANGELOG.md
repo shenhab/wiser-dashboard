@@ -33,6 +33,11 @@ new version's heading.
   Only what changed is updated: a section you opened stays open, what you type keeps its place and its text (the
   hub's secret in the hub connection dialog included), and a tap made as the data refreshes isn't lost.
 
+### Changed
+- Controls are bigger and easier to hit everywhere: nothing smaller than 44px on phones and tablets, text no smaller
+  than 13px (12px on chart labels and the phone's tab bar), dropdowns show their whole value instead of being cut off,
+  and switches take a tap well beyond their track.
+
 ## 1.7.0 (2026-11-27)
 
 ### Added
