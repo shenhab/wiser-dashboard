@@ -6,6 +6,28 @@ What changed in each release of Wiser Dashboard. The newest is at the top. Versi
 Every pull request that changes what users see adds a line under **Unreleased**; releasing moves those lines under the
 new version's heading.
 
+## Unreleased
+
+### Added
+- **What second-generation hubs add.** Once a hub says it is of hardware generation 2, the dashboard reads the rest
+  of what it serves, and Home Assistant gets it through the dashboard's `/data/` API like everything else: its 23
+  other collections (automations, sensors, button panels, EV chargers, heat pumps, smoke alarms, lights, shutters,
+  Zigbee groups, tariffs…), OpenTherm under its new spelling, its weather, the state and paired apps of its own
+  Matter bridge, seasonal comfort and its services. All of it is under Advanced → Explorer & console. A
+  first-generation hub is asked for none of it.
+- **OpenTherm** card on the Devices page: whether the hub controls the boiler over OpenTherm and the room it
+  follows; for second-generation hubs, also the flow temperature and on/off switch of each heating circuit and of
+  hot water, and the boiler's readings and parameters.
+- **What this hub supports** on the Devices page (Matter bridge, energy tariffs, Zigbee groups, seasonal comfort and
+  the rest, as the hub reports them), and the state of the hub's own Matter bridge on the hub's card.
+- **Hub settings** second-generation hubs carry: summer comfort, discomfort prevention, seasonal comfort and its
+  two discomfort temperatures, hot water on or off for the whole system, and the cooling set-points where the hub
+  can cool. Each is shown only where the hub reports it.
+- **Rooms** show heating or cooling, and occupancy with its two set-points and delays where the room can sense it.
+- **Outside temperature** on the home page, when the hub's weather service has one.
+- Devices of the new kinds (lights, shutters, sensors, button panels, smoke alarms, EV chargers…) are named on the
+  Devices page instead of shown by their hub code.
+
 ## 1.7.0 (2026-11-27)
 
 ### Added

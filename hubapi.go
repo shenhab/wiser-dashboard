@@ -13,22 +13,40 @@ import (
 )
 
 // The Home Assistant Wiser integration reads /data/v2/domain/ in one request,
-// which this hub can't serve (it stalls at ~2.7 KB). The dashboard answers the
-// same API under /data/: the big reads come from the poller's cache, everything
-// else is forwarded to the hub. Point Home Assistant at the dashboard's address
-// and port, with the hub's own secret.
+// which the first-generation hub can't serve (it stalls at ~2.7 KB). The
+// dashboard answers the same API under /data/: the big reads come from the
+// poller's cache, everything else is forwarded to the hub. Point Home
+// Assistant at the dashboard's address and port, with the hub's own secret.
+// Second-generation hubs serve both generations' sections the same way: the
+// new collections are domain sections like the rest, and what they keep
+// outside them is cached here too.
 
-// cachedPaths are answered from the cache instead of the hub.
+// cachedPaths are answered from the cache instead of the hub. A path is looked
+// up with a trailing slash, so /data/weather and /data/weather/ share an entry.
+// /data/matter/ is deliberately absent: it holds the bridge's certificates.
 var cachedPaths = map[string]string{
-	"/data/network/":   "network",
-	"/data/schedules/": "schedules",
-	"/data/opentherm/": "opentherm",
-	"/data/openTherm/": "opentherm",
-	"/data/status/":    "status",
+	"/data/network/":              "network",
+	"/data/schedules/":            "schedules",
+	"/data/opentherm/":            "opentherm", // the first generation's spelling
+	"/data/openTherm/":            "openTherm", // and the second's
+	"/data/status/":               "status",
+	"/data/weather/":              "weather",
+	"/data/weather/Forecast/":     "weatherForecast",
+	"/data/matter/State/":         "matter",
+	"/data/matter/JoinedFabrics/": "matterFabrics",
+	"/data/services/":             "services",
+	"/data/seasonalComfort/":      "seasonalComfort",
+	"/data/featureflags/":         "featureflags",
 }
 
 // notDomain are cached sections that live outside /data/domain/.
-var notDomain = map[string]bool{"network": true, "schedules": true, "opentherm": true, "status": true}
+var notDomain = func() map[string]bool {
+	m := map[string]bool{}
+	for _, section := range cachedPaths {
+		m[section] = true
+	}
+	return m
+}()
 
 // staleAfter is how old the cached rooms may be before the API reports the hub
 // as unavailable instead of serving old readings.
@@ -60,9 +78,6 @@ func (s *Server) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 		if e, ok := s.store.Snapshot()[name]; ok && e.Data != nil && time.Since(e.Fetched) < staleAfter {
 			writeRaw(w, http.StatusOK, e.Data)
 			return
-		}
-		if name == "opentherm" {
-			path = "/data/opentherm/"
 		}
 	}
 

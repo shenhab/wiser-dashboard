@@ -475,6 +475,7 @@ function viewHome() {
       ${fact(ICON.drop, hw.some(w => w.WaterHeatingState === "On"), "Hot water", hw.length ? (hw[0].WaterHeatingState === "On" ? "On" : "Off") : "–")}
       ${today ? fact(ICON.chart, false, "Heating today", dur(today.heating)) : ""}
       ${cyc && cyc.boiler.starts ? fact(ICON.boost, false, "Boiler starts today", String(cyc.boiler.starts)) : ""}
+      ${outsideTemp() ? fact(ICON.sun, false, "Outside", outsideTemp(), "From the hub's own weather service") : ""}
     </div>${alertBanner()}</section>`;
 
   out += `<div class="section-h"><h2>Quick actions</h2></div><div class="scenes">
@@ -489,6 +490,17 @@ function viewHome() {
   if (hw.length) out += `<div class="section-h"><h2>Hot water</h2></div><div class="grid">${hw.map(hotWaterCard).join("")}</div>`;
   return out;
 }
+// outsideTemp is the outdoor temperature the hub reports, when it has one.
+// Second-generation hubs keep their weather apart, in tenths of a degree like
+// their other temperatures; only a plausible one is believed.
+function outsideTemp() {
+  const w = sec("weather") || {}, forecast = (sec("weatherForecast") || []).filter(x => x && x.Temperature != null);
+  const plausible = t => typeof t === "number" && Math.abs(t) <= 600;
+  if (plausible(w.Temperature)) return deg(w.Temperature);
+  const now = Math.floor(Date.now() / 1000);
+  const current = forecast.find(x => x.ValidFrom <= now && now < x.ValidUntil) || forecast[0];
+  return current && plausible(current.Temperature) ? deg(current.Temperature) : "";
+}
 function headline(rs, heating, hw) {
   const names = list => list.map(r => esc(r.Name)).join(" and ");
   if (heating.length) {
@@ -500,7 +512,7 @@ function headline(rs, heating, hw) {
   if (!on.length) return `Heating is off.<br><span style="color:var(--ink-3);font-weight:500">${temps}</span>`;
   return `All comfortable.<br><span style="color:var(--ink-3);font-weight:500">${temps}</span>`;
 }
-function fact(icon, on, k, v) { return `<div class="fact"><div class="ico ${on ? "on" : ""}">${icon}</div><div><div class="k">${k}</div><div class="v">${esc(v)}</div></div></div>`; }
+function fact(icon, on, k, v, hint) { return `<div class="fact"${hint ? ` title="${esc(hint)}"` : ""}><div class="ico ${on ? "on" : ""}">${icon}</div><div><div class="k">${k}</div><div class="v">${esc(v)}</div></div></div>`; }
 function scene(key, icon, color, title, sub, onclick) {
   const busy = S.busy[key];
   return `<button class="scene" onclick="run('${key}',()=>${onclick})" ${busy ? "disabled" : ""}><div class="ico" style="color:${color}">${busy ? '<span class="spin"></span>' : icon}</div><div><b>${title}</b><span>${sub}</span></div></button>`;
@@ -823,7 +835,11 @@ function renderOverlay() {
   o.querySelector(".sheet").scrollTop = prevScroll;
 }
 // ---------------- add a device (beta) ----------------
-const KIND = {RoomStat: "Room thermostat", iTRV: "Radiator valve", SmartPlug: "Smart plug", HeatingActuator: "Heating actuator", UnderFloorHeating: "Underfloor heating controller"};
+// KIND names each kind of device a hub can list. The second generation adds the kinds after UnderFloorHeating.
+const KIND = {RoomStat: "Room thermostat", iTRV: "Radiator valve", SmartPlug: "Smart plug", HeatingActuator: "Heating actuator", UnderFloorHeating: "Underfloor heating controller",
+  Light: "Light", Shutter: "Shutter", BinarySensor: "Sensor", ButtonPanel: "Button panel", SmokeAlarmDevice: "Smoke alarm", LightMotionSensor: "Motion sensor",
+  OutdoorMotionSensor: "Outdoor motion sensor", ThresholdSensor: "Threshold sensor", OnOffActuator: "On/off actuator", FanController: "Fan controller",
+  HeatPump: "Heat pump", EVSE: "EV charger", BoilerControl: "Boiler control", BoilerInterface: "Boiler interface"};
 const ATTACHABLE = {RoomStat: "RoomStatId", iTRV: "SmartValveIds", HeatingActuator: "HeatingActuatorIds", UnderFloorHeating: "UnderFloorHeatingIds"};
 async function openAddDevice() {
   S.add = {step: "loading"}; render();
@@ -1002,6 +1018,12 @@ function roomSheet(r) {
       ${infoRow("Shown on thermostat", deg(r.DisplayedSetPoint))}
       ${infoRow("Hub's heating-rate value", r.HeatingRate, "Internal value the hub uses for comfort mode pre-heating")}
       ${r.AwayModeSuppressed ? infoRow("Away mode", "Ignored for this room") : ""}
+      ${r.HVACMode ? infoRow("Mode", r.HVACMode, "Heating or cooling, as the room is set up") : ""}
+      ${r.OccupancyCapable ? infoRow("Occupancy", r.Occupancy, "From the room's occupancy sensing") + infoRow("Occupied set-point", deg(r.OccupiedHeatingSetPoint)) + infoRow("Unoccupied set-point", deg(r.UnoccupiedHeatingSetPoint)) : ""}
+      ${r.OccupancyCapable && r.OccupiedToUnoccupiedDelay != null ? infoRow("Empty before it lowers", dur(r.OccupiedToUnoccupiedDelay)) : ""}
+      ${r.OccupancyCapable && r.MinimumOccupiedTime != null ? infoRow("Occupied before it raises", dur(r.MinimumOccupiedTime)) : ""}
+      ${r.IncludeInSummerComfort != null ? infoRow("Summer comfort", r.IncludeInSummerComfort ? "Included" : "Left out") : ""}
+      ${r.ExcludeFromCooling ? infoRow("Cooling", "Left out when the system cools") : ""}
     </table></div>
     <details style="margin-top:22px"><summary>Every field from the hub</summary><div class="card" style="margin-top:10px">${kvEditor(r, "/data/domain/Room/" + r.id, "room" + r.id)}</div></details>`;
 }
@@ -1249,7 +1271,7 @@ function viewDevices() {
     const pending = d.PendingZigbeeMessageMask > 0;
     const sigChip = /VeryGood|Good/.test(sig) ? "good" : /Medium/.test(sig) ? "warn" : "crit";
     return `<article class="card">
-      <div class="room-top"><div><h3>${d.id === 0 ? "Hub" : esc(room ? room.Name + " thermostat" : d.ProductType)}</h3><div class="sub">${esc(d.ModelIdentifier || d.ProductType)} · firmware ${esc(d.ActiveFirmwareVersion || "–")}</div></div>
+      <div class="room-top"><div><h3>${d.id === 0 ? "Hub" : esc(room ? room.Name + " thermostat" : KIND[d.ProductType] || d.ProductType)}</h3><div class="sub">${esc(d.ModelIdentifier || d.ProductType)} · firmware ${esc(d.ActiveFirmwareVersion || "–")}</div></div>
         <span class="chip ${sigChip}">${esc(sig.replace(/([a-z])([A-Z])/g, "$1 $2"))}</span></div>
       <div class="stats" style="margin:16px 0">
         ${d.BatteryVoltage != null ? `<div class="stat"><div class="k">Battery</div><div class="v num">${(d.BatteryVoltage / 10).toFixed(1)} V</div><div class="faint xs">${esc(d.BatteryLevel || "")}</div></div>` : ""}
@@ -1263,7 +1285,7 @@ function viewDevices() {
       </div>
       <details style="margin-top:14px"><summary>All fields</summary>${kvEditor(d, "/data/domain/Device/" + d.id, "dev" + d.id)}</details>
     </article>`;
-  }).join("")}</div>${zigbeeCard()}${capabilitiesCard()}`;
+  }).join("")}</div>${zigbeeCard()}${openThermCard()}${capabilitiesCard()}${featuresCard()}`;
 }
 const okChip = (v, good = "SetCorrectly") => v == null ? "–" : `<span class="chip ${v === good ? "good" : "warn"}">${v === good ? "OK" : esc(spaced(v))}</span>`;
 function deviceDetails(d) {
@@ -1288,6 +1310,7 @@ function hubDetails() {
     ${infoRow("Free memory", st.freeHeap != null ? `${Math.round(st.freeHeap / 1024)} KB (lowest ${Math.round(st.lowestFreeHeap / 1024)} KB)` : null)}
     ${infoRow("System version", sys.ActiveSystemVersion)}
     ${infoRow("Hardware", sys.HardwareGeneration != null ? "Generation " + sys.HardwareGeneration : null)}
+    ${sec("matter") ? infoRow("Matter bridge", matterBridge(), "The hub's own bridge to Google Home, Apple Home and Alexa, separate from this dashboard's") : ""}
     ${infoRow("Chip", sys.ChipId)}
     ${infoRow("Brand", sys.BrandName)}
     ${last ? infoRow("Wi-Fi drops since restart", last.drops) : ""}
@@ -1296,7 +1319,10 @@ function hubDetails() {
 function zigbeeCard() {
   const z = sec("Zigbee"), st = sec("network")?.Station || {};
   if (!z) return "";
-  const zc = z.NetworkChannel, wc = st.Channel;
+  const zc = z.NetworkChannel;
+  // 2.4 GHz Wi-Fi channels run from 1 to 14. Anything else is none to compare
+  // with: second-generation hubs say 255.
+  const wc = st.Channel >= 1 && st.Channel <= 14 ? st.Channel : null;
   // Zigbee channels are 2 MHz wide at 2405 + 5(n−11) MHz; 2.4 GHz Wi-Fi is ~22 MHz wide at 2412 + 5(n−1) MHz.
   const gap = zc && wc ? Math.abs((2405 + 5 * (zc - 11)) - (2412 + 5 * (wc - 1))) : null;
   const clash = gap != null && gap < 12;
@@ -1304,13 +1330,13 @@ function zigbeeCard() {
     <div class="room-top"><div><h3>Hub's thermostat network</h3><div class="sub">Zigbee, separate from Wi-Fi</div></div>${gap != null ? `<span class="chip ${clash ? "warn" : "good"}">${clash ? "Overlaps Wi-Fi" : "No Wi-Fi overlap"}</span>` : ""}</div>
     <table class="kv" style="margin-top:12px">
       ${infoRow("Zigbee channel", zc)}
-      ${infoRow("Hub Wi-Fi channel", wc)}
+      ${infoRow("Hub Wi-Fi channel", wc || (st.Channel != null ? "Not reported" : null), wc ? "" : "The hub doesn't say which Wi-Fi channel it uses, so there's nothing to compare the Zigbee channel with")}
       ${infoRow("Radio firmware", z.ZigbeeModuleVersion)}
       ${infoRow("Radio address", z.ZigbeeEUI)}
       ${infoRow("Messages handled", z.JPANCount)}
       ${infoRow("Pairing open", sec("System")?.ZigbeePermitJoinActive ? "Yes, new devices can join" : "No")}
     </table>
-    <div class="callout ${clash ? "" : "info"}" style="margin-top:12px">${clash ? `Zigbee channel ${zc} sits inside Wi-Fi channel ${wc}. Moving your router's 2.4 GHz network to channel 1 or 6 can make thermostats more reliable.` : `Zigbee channel ${zc} and Wi-Fi channel ${wc} are ${gap} MHz apart, so they don't interfere.`}</div>
+    ${gap != null ? `<div class="callout ${clash ? "" : "info"}" style="margin-top:12px">${clash ? `Zigbee channel ${zc} sits inside Wi-Fi channel ${wc}. Moving your router's 2.4 GHz network to channel 1 or 6 can make thermostats more reliable.` : `Zigbee channel ${zc} and Wi-Fi channel ${wc} are ${gap} MHz apart, so they don't interfere.`}</div>` : ""}
   </div></div>`;
 }
 function capabilitiesCard() {
@@ -1318,6 +1344,71 @@ function capabilitiesCard() {
   const names = {Roomstat: "Room thermostats", ITRV: "Smart radiator valves", SmartPlug: "Smart plugs", UFH: "Underfloor heating controller", UFHFloorTempSensor: "Floor temperature sensor", UFHDewSensor: "Dew sensor", HACT: "Heating actuator", LACT: "Light actuator", Light: "Lights", Shutter: "Shutters", LoadController: "Load controller"};
   return `<div class="section-h"><h2>This hub can also use</h2></div><div class="card"><div class="row">${Object.entries(m).map(([k, v]) => `<span class="chip ${v ? "good" : ""}">${v ? "✓" : "✕"} ${esc(names[k] || k)}</span>`).join("")}</div>
     <div class="faint small" style="margin-top:10px">Smart radiator valves would let each room heat on its own instead of by floor. The dashboard already handles them once paired.</div></div>`;
+}
+// matterBridge is how the hub's own Matter bridge is doing. Second-generation
+// hubs report it; none joined yet shows as no apps paired.
+function matterBridge() {
+  const m = sec("matter") || {}, fabrics = sec("matterFabrics"), signing = sec("System")?.MatterStatus?.DACSigningState;
+  const state = {Running: "Running", Starting: "Starting", Stopped: "Stopped", Idle: "Idle", Stopping: "Stopping"}[m.running_state] || spaced(String(m.running_state || "–"));
+  const joined = Array.isArray(fabrics) ? `, ${fabrics.length} app${fabrics.length === 1 ? "" : "s"} paired` : "";
+  return `${state}${joined}${signing === "WaitingForDac" ? ", waiting for its certificate" : ""}`;
+}
+// featuresCard is what the hub says it supports: its FeatureCapability and its
+// climate capabilities, which second-generation hubs report.
+function featuresCard() {
+  const names = {MatterBridge: "Matter bridge", EnergyTariff: "Energy tariffs", ZigbeeGroups: "Zigbee groups", SeasonalComfortAvailable: "Seasonal comfort",
+    RoomSupports2HeatChannels: "Rooms on two heating channels", ReduceMyBillDefault: "Reduce my bill", ReduceMyBillOptimized: "Optimised reduce-my-bill",
+    ClimateDemandForUI: "Signed demand for apps", Sse: "Server-sent events", Automation: "Automations", PTE: "PowerTag energy", Modbus: "Modbus",
+    HeatingSupported: "Heating", CoolingSupported: "Cooling", OpenWindowDetection: "Open-window detection", OccupancySensing: "Occupancy sensing",
+    TemperatureControl: "Temperature control", HydronicChannelSelection: "Choice of heating channel"};
+  const chips = obj => Object.entries(obj || {}).filter(([k]) => k in names).map(([k, v]) =>
+    `<span class="chip ${v ? "good" : ""}">${v ? "✓" : "✕"} ${esc(names[k])}</span>`);
+  const list = [...chips(sec("FeatureCapability")), ...chips(sec("System")?.ClimateCapabilities)];
+  if (!list.length) return "";
+  return `<div class="section-h"><h2>What this hub supports</h2></div><div class="card"><div class="row">${list.join("")}</div>
+    <div class="faint small" style="margin-top:10px">As the hub reports them. The Wiser app sets most of them up.</div></div>`;
+}
+// boilerLink is how the hub says it is talking to an OpenTherm boiler.
+function boilerLink(o) {
+  const names = {NegotiatingOTplus: "Negotiating OpenTherm+", OTplus: "OpenTherm+", OpenThermPlus: "OpenTherm+"};
+  return o.operatingMode ? names[o.operatingMode] || spaced(o.operatingMode) : "–";
+}
+// setOpenTherm changes one OpenTherm setting; value is in the hub's units (tenths of a degree for temperatures).
+function setOpenTherm(field, value, label) {
+  if (typeof value === "number" && !(value >= 0)) { toast("Enter a temperature", true); return; }
+  patch("/data/openTherm/", {[field]: value}, label);
+}
+// openThermCard is the hub's OpenTherm control. The second generation keeps
+// it under its own spelling, with settings it takes changes to; the first
+// generation's is shown as it comes.
+function openThermCard() {
+  const o = sec("openTherm") || sec("opentherm");
+  if (!o) return "";
+  const rows = (obj, skip = []) => Object.entries(obj || {}).filter(([k, v]) => !skip.includes(k) && (v == null || typeof v !== "object"))
+    .map(([k, v]) => infoRow(spaced(k), typeof v === "boolean" ? (v ? "On" : "Off") : v)).join("");
+  if (!sec("openTherm")) return `<div class="section-h"><h2>OpenTherm</h2></div><div class="card"><table class="kv">${rows(o)}</table></div>`;
+  const params = o.preDefinedRemoteBoilerParameters || {}, data = o.operationalData || {}, room = rooms().find(r => r.id === o.TrackedRoomId);
+  const mode = boilerLink(o);
+  // Temperatures are in tenths of a degree; the range is the boiler's, as the hub reports it.
+  const temp = (field, tenths, min, max, what) => tenths == null ? "" :
+    `<input type="number" inputmode="decimal" min="${min / 10}" max="${max / 10}" step="0.5" value="${(tenths / 10).toFixed(1)}" style="width:92px" aria-label="${esc(what)}" onchange="setOpenTherm('${field}',Math.round(+this.value * 10),'${esc(what)} set to ' + this.value + '°')">`;
+  const low = o.chFlowActiveLowerSetpoint ?? 200, high = o.chFlowActiveUpperSetpoint ?? 900;
+  const circuit = (n, label) => o["ch" + n + "FlowSetpoint"] == null ? "" : `<div class="setting"><div class="l"><b>${label}</b><span>How hot the boiler heats water for it</span></div>
+      <span class="row">${temp("ch" + n + "FlowSetpoint", o["ch" + n + "FlowSetpoint"], low, high, label)}<span class="faint small">°C</span><label class="switch"><input type="checkbox" ${o["ch" + n + "FlowEnable"] ? "checked" : ""} onchange="setOpenTherm('ch${n}FlowEnable',this.checked,'${label} '+(this.checked?'on':'off'))"><span></span></label></span></div>`;
+  const controls = circuit(1, "Heating circuit 1") + circuit(2, "Heating circuit 2") + (o.dhwFlowSetpoint == null ? "" : `<div class="setting"><div class="l"><b>Hot water</b><span>How hot the boiler heats tap water</span></div>
+      <span class="row">${temp("dhwFlowSetpoint", o.dhwFlowSetpoint, 300, 750, "Hot water temperature")}<span class="faint small">°C</span><label class="switch"><input type="checkbox" ${o.dhwEnable ? "checked" : ""} onchange="setOpenTherm('dhwEnable',this.checked,'Hot water '+(this.checked?'on':'off'))"><span></span></label></span></div>`);
+  return `<div class="section-h"><h2>OpenTherm</h2><span class="faint small">the boiler's own control, when it speaks OpenTherm</span></div><div class="card">
+    <table class="kv" style="margin-top:12px">
+      ${infoRow("OpenTherm control", o.Enabled ? "On" : "Off")}
+      ${infoRow("Boiler link", mode)}
+      ${infoRow("Flow temperature range", o.chFlowActiveLowerSetpoint != null && o.chFlowActiveUpperSetpoint != null ? `${deg(o.chFlowActiveLowerSetpoint)} to ${deg(o.chFlowActiveUpperSetpoint)}` : null)}
+      ${infoRow("Room it follows", room ? room.Name : o.TrackedRoomId != null ? "Room " + o.TrackedRoomId : null, "OpenTherm control can follow one room's thermostat")}
+      ${infoRow("That room", o.roomTemperature != null ? `${deg(o.roomTemperature)} now, ${deg(o.roomSetpoint)} wanted` : null)}
+      ${infoRow("Co-processor", [o.CoprocessorVersion, o.CoprocessorUpdateStatus && o.CoprocessorUpdateStatus !== "Success" ? spaced(o.CoprocessorUpdateStatus) : ""].filter(Boolean).join(", "))}
+    </table>
+    ${controls ? `<div style="padding:4px 18px;border-top:1px solid var(--line);margin-top:4px">${controls}</div>` : ""}
+    ${Object.keys(data).length || Object.keys(params).length ? `<details style="margin:14px 18px 0"><summary>Boiler readings and parameters</summary><table class="kv" style="margin-top:10px">${rows(data)}${rows(params)}</table></details>` : ""}
+  </div>`;
 }
 
 // ---------------- advanced ----------------
@@ -1341,6 +1432,27 @@ function advSettings() {
   let awayOpts = `<option value="${OFF}" ${awayTemp() <= OFF ? "selected" : ""}>Off (no heating)</option>`;
   for (let v = 50; v <= 200; v += 5) awayOpts += `<option value="${v}" ${v === awayTemp() ? "selected" : ""}>${(v / 10).toFixed(1)}°</option>`;
   const control = {HeatSourceType_RelayControlled: "On/off relay", HeatSourceType_OpenTherm: "OpenTherm"}[b.ControlType] || spaced(b.ControlType || "–");
+  // What second-generation hubs add: shown only where the hub reports the
+  // field. The discomfort temperatures belong to seasonal comfort when the hub
+  // keeps it apart, and the system mirrors them.
+  const sc = sec("seasonalComfort") || {}, cap = sys.ClimateCapabilities || {};
+  const comfortAt = sc.Enabled != null ? "/data/seasonalComfort" : "/data/domain/System";
+  const has = k => sys[k] != null || (comfortAt !== "/data/domain/System" && sc[k] != null);
+  const val = k => sys[k] ?? sc[k];
+  const tempOptions = (from, to, current) => { let h = ""; for (let v = from; v <= to; v += 5) h += `<option value="${v}" ${v === current ? "selected" : ""}>${(v / 10).toFixed(1)}°</option>`; return h; };
+  const discomfort = (field, label, hint) => has(field) ? `<div class="setting"><div class="l"><b>${label}</b><span>${hint}</span></div>
+        <select onchange="patch('${comfortAt}',{${field}:+this.value},'${label} saved')">${tempOptions(100, 400, val(field))}</select></div>` : "";
+  const summerComfort = has("SummerComfortEnabled") || has("SummerDiscomfortPrevention") || has("SeasonalComfortEnabled") || has("IndoorDiscomfortTemperature") ? `<div class="section-h"><h2>Summer comfort</h2></div><div class="card" style="padding:4px 18px">
+      ${has("SummerComfortEnabled") ? `<div class="setting"><div class="l"><b>Summer comfort</b><span>${sys.SummerComfortAvailable ? "The hub's own summer setting, named as in the Wiser app" : "Not available on this hub yet"}</span></div><label class="switch"><input type="checkbox" ${sys.SummerComfortEnabled ? "checked" : ""} ${sys.SummerComfortAvailable ? "" : "disabled"} onchange="patch('/data/domain/System',{SummerComfortEnabled:this.checked},'Summer comfort '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${has("SummerDiscomfortPrevention") ? `<div class="setting"><div class="l"><b>Discomfort prevention</b><span>The hub's own summer setting, named as in the Wiser app</span></div><label class="switch"><input type="checkbox" ${sys.SummerDiscomfortPrevention ? "checked" : ""} onchange="patch('/data/domain/System',{SummerDiscomfortPrevention:this.checked},'Discomfort prevention '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${has("SeasonalComfortEnabled") ? `<div class="setting"><div class="l"><b>Seasonal comfort</b><span>Needs shutters joined to the hub</span></div><label class="switch"><input type="checkbox" ${val("SeasonalComfortEnabled") ? "checked" : ""} onchange="patch('${comfortAt === "/data/seasonalComfort" ? "/data/seasonalComfort" : "/data/domain/System"}',{${comfortAt === "/data/seasonalComfort" ? "Enabled" : "SeasonalComfortEnabled"}:this.checked},'Seasonal comfort '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${discomfort("IndoorDiscomfortTemperature", "Indoor discomfort temperature", "Above this indoors, the hub counts it as too warm")}
+      ${discomfort("OutdoorDiscomfortTemperature", "Outdoor discomfort temperature", "Above this outside, the hub counts it as too warm")}
+    </div>` : "";
+  const cooling = cap.CoolingSupported ? `<div class="setting"><div class="l"><b>Cooling set-point</b><span>Default temperature when a room cools</span></div>
+        <select onchange="patch('/data/domain/System',{CoolingModeDefaultSetpoint:+this.value},'Cooling set-point saved')">${tempOptions(cap.MinimumCoolSetpoint ?? 180, cap.MaximumCoolSetpoint ?? 300, sys.CoolingModeDefaultSetpoint)}</select></div>
+      <div class="setting"><div class="l"><b>Cooling while away</b><span>What cooled rooms are held at while away mode is on</span></div>
+        <select onchange="patch('/data/domain/System',{CoolingAwayModeSetpointLimit:+this.value},'Cooling while away saved')">${tempOptions(cap.MinimumCoolSetpoint ?? 180, cap.MaximumCoolSetpoint ?? 300, sys.CoolingAwayModeSetpointLimit)}</select></div>` : "";
   return `<div class="section-h"><h2>Comfort</h2></div><div class="card" style="padding:4px 18px">
       <div class="setting"><div class="l"><b>Comfort mode</b><span>Starts heating early so rooms <i>reach</i> the scheduled temperature on time. Off: heating starts at the scheduled time.</span></div>${sysSwitch("ComfortModeEnabled", sys.ComfortModeEnabled, "Comfort mode")}</div>
       <div class="setting"><div class="l"><b>Longest early start</b><span>How far ahead comfort mode may start heating</span></div>
@@ -1351,9 +1463,12 @@ function advSettings() {
         <select onchange="patch('/data/domain/System',{AwayModeSetPointLimit:+this.value},'Away temperature saved')">${awayOpts}</select></div>
       <div class="setting"><div class="l"><b>Hot water off while away</b><span>Also stop heating water when away mode is on</span></div>${sysSwitch("AwayModeAffectsHotWater", sys.AwayModeAffectsHotWater, "Hot water off while away")}</div>
     </div>
+    ${summerComfort}
     <div class="section-h"><h2>Other</h2></div><div class="card" style="padding:4px 18px">
       <div class="setting"><div class="l"><b>Valve protection</b><span>Briefly opens radiator valves weekly so they don't seize. Only matters with smart radiator valves.</span></div>${sysSwitch("ValveProtectionEnabled", sys.ValveProtectionEnabled, "Valve protection")}</div>
       <div class="setting"><div class="l"><b>Automatic daylight saving</b><span>Moves the hub's clock for summer time</span></div>${sysSwitch("AutomaticDaylightSaving", sys.AutomaticDaylightSaving, "Automatic daylight saving")}</div>
+      ${sys.HotWaterEnabled != null ? `<div class="setting"><div class="l"><b>Hot water</b><span>Whether the system heats water at all</span></div><label class="switch"><input type="checkbox" ${sys.HotWaterEnabled ? "checked" : ""} onchange="patch('/data/domain/System',{HotWaterEnabled:this.checked},'Hot water '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${cooling}
       <div class="setting"><div class="l"><b>Hub clock</b><span>${sys.LocalDateAndTime ? `${esc(sys.LocalDateAndTime.Day)} ${String(sys.LocalDateAndTime.Time ?? "").padStart(4, "0").replace(/(\d\d)(\d\d)/, "$1:$2")}, UTC offset ${sys.TimeZoneOffset ?? 0} min` : "–"}</span></div>
         ${drift == null ? "" : Math.abs(drift) > 300 ? `<span class="chip crit">${dur(Math.abs(drift) / 60)} ${drift > 0 ? "fast" : "slow"}</span>` : `<span class="chip good">Correct</span>`}</div>
     </div>
@@ -1362,7 +1477,7 @@ function advSettings() {
       ${infoRow("Fuel", b.FuelType)}
       ${infoRow("Most starts per hour", b.CycleRate ? b.CycleRate.replace("CPH_", "") : null, "Caps how often the boiler can be switched on")}
       ${infoRow("Switching band", b.OnOffHysteresis != null ? "±" + (b.OnOffHysteresis / 10).toFixed(1) + "°" : null, "How far a room may drift from target before the boiler switches")}
-      ${infoRow("OpenTherm", sys.OpenThermConnectionStatus === "Connected" ? "Connected" : "Not connected (relay control)", "OpenTherm would let the hub read and modulate the boiler")}
+      ${infoRow("OpenTherm", sec("openTherm")?.Enabled ? "On, " + boilerLink(sec("openTherm")).toLowerCase() : sys.OpenThermConnectionStatus === "Connected" ? "Connected" : "Not connected (relay control)", "OpenTherm would let the hub read and modulate the boiler")}
       ${infoRow("Fallback temperature", sys.DegradedModeSetpointThreshold != null ? deg(sys.DegradedModeSetpointThreshold) : null, "Used if the hub loses track of a room")}
       ${infoRow("System mode", sys.SystemMode)}
     </table></div>
@@ -1824,7 +1939,7 @@ function advExplorer() {
   else if (Array.isArray(d)) body = d.length ? d.map(o => `<details open class="card" style="margin-bottom:10px"><summary><b>${esc(S.exp === "HeatingChannel" ? chName(o) : o.Name || S.exp + " " + (o.id ?? ""))}</b> <span class="mono faint">${esc(endpointFor(S.exp, o))}</span></summary>${kvEditor(o, endpointFor(S.exp, o), "x" + S.exp + o.id)}</details>`).join("") : `<div class="faint">empty</div>`;
   else body = d ? `<div class="card">${kvEditor(d, endpointFor(S.exp, d), "x" + S.exp)}</div>` : "";
   const c = S.consoleIn, o = S.consoleOut;
-  const paths = [...names.map(n => ["network", "schedules", "opentherm", "status"].includes(n) ? `/data/${n}/` : "/data/domain/" + n)];
+  const paths = [...names.map(hubPath)];
   return `<div class="explorer" style="margin-top:20px">
     <div class="side">${names.map(n => `<button class="${n === S.exp ? "on" : ""}" onclick="S.exp='${n}';S.edit=null;render()"><span>${esc(n)}</span>${S.state.sections[n].error ? `<span title="${esc(S.state.sections[n].error)}">⚠︎</span>` : ""}</button>`).join("")}</div>
     <div style="min-width:0">
@@ -1894,11 +2009,20 @@ async function saveField(enc) {
   await patch(endpoint, nestBody(path, val), `${path.join(".")} saved`);
 }
 function toggleField(enc, val) { const {endpoint, path} = JSON.parse(decodeURIComponent(enc)); patch(endpoint, nestBody(path, val), `${path.join(".")} ${val ? "on" : "off"}`); }
+// OUTSIDE_DOMAIN is where the sections a hub keeps outside /data/domain/ live.
+// Everything else is a domain collection. The second generation's OpenTherm
+// is under its own spelling, its weather is split in three and only the two
+// harmless parts of its Matter bridge are read (/data/matter/ also holds its
+// certificates).
+const OUTSIDE_DOMAIN = {network: "/data/network/", opentherm: "/data/opentherm/", openTherm: "/data/openTherm/", status: "/data/status/",
+  weather: "/data/weather/", weatherForecast: "/data/weather/Forecast", matter: "/data/matter/State", matterFabrics: "/data/matter/JoinedFabrics",
+  services: "/data/services/", seasonalComfort: "/data/seasonalComfort", featureflags: "/data/featureflags"};
 function endpointFor(section, obj) {
-  if (section === "network" || section === "opentherm" || section === "status") return `/data/${section}/`;
-  if (section === "schedules") return null;
+  if (section in OUTSIDE_DOMAIN) return OUTSIDE_DOMAIN[section];
+  if (section === "schedules") return null; // the schedule editor handles them
   return obj && obj.id != null && Array.isArray(sec(section)) ? `/data/domain/${section}/${obj.id}` : `/data/domain/${section}`;
 }
+const hubPath = n => n === "schedules" ? "/data/schedules/" : OUTSIDE_DOMAIN[n] || "/data/domain/" + n;
 
 // ---------------- setup ----------------
 async function openSetup() {

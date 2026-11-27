@@ -69,8 +69,9 @@ dashboard, Home Assistant, Google Home and AI assistants, so none of them has to
   rename, and assigning schedules to rooms.
 - **Insights**: heating time per day, boiler starts and short runs, warm-up speed per room, and hub health.
 - **Devices**: every thermostat and device with signal and battery, the hub, its Zigbee radio and what it can do,
-  and an **Add a device** wizard (beta): pairing mode, the new device found, made to blink and attached to a room
-  (a new one if needed), with the hub's acceptance checked.
+  an **OpenTherm** card (with the flow temperatures of each heating circuit and of hot water on second-generation
+  hubs), what the hub supports, and an **Add a device** wizard (beta): pairing mode, the new device found, made to
+  blink and attached to a room (a new one if needed), with the hub's acceptance checked.
 - **Advanced**:
   - **Hub settings**: comfort mode, early-start limit, away temperature, hot water while away, valve protection,
     daylight saving, and the boiler setup for reference.
@@ -318,6 +319,12 @@ It needs TCP 8080 (dashboard, Home Assistant, MCP), UDP 5540 (Matter) and UDP 53
   in the config) and every later connection must show the same one. A hub replaced or reset shows another
   certificate, and is refused until it's saved again on the setup page. The dashboard finds out how a hub talks
   before sending it the secret, so the secret isn't sent over plain http to a hub that has https.
+- **Second-generation hubs serve more.** Once a hub says it is of hardware generation 2, the dashboard reads the
+  rest of what it has: 23 further collections (automations, sensors, button panels, EV chargers, heat pumps, smoke
+  alarms, lights, shutters, Zigbee groups, tariffs…), OpenTherm under its new spelling, its weather, the state of
+  its own Matter bridge, seasonal comfort and its services. Home Assistant gets all of it through `/data/` like the
+  rest, and it's under Advanced → Explorer & console. A first-generation hub is asked for none of it. The hub's
+  Matter certificates are never read.
 
 ---
 
@@ -358,7 +365,7 @@ Honest notes on what it doesn't do yet, with the way forward for each.
 
 | Limitation | What could be done |
 |---|---|
-| **Tested on one setup**: a first-generation Wiser hub (WT734R1S0902, firmware 3.18.3) with a relay-controlled gas boiler and two rooms. OpenTherm boilers, smart plugs, shutters, lights and radiator valves are shown, but with little dedicated control. | Testing with more hubs and devices, and dedicated controls for them, as owners report what they have. |
+| **Tested on two setups**: a first-generation Wiser hub (WT734R1S0902, firmware 3.18.3) with a relay-controlled gas boiler and two rooms, and a second-generation hub (hardware generation 2, firmware 4.52.3) read over https, with two rooms. On the second, changing the OpenTherm, comfort and hot-water settings hasn't been tried with the hardware they drive, nor have devices of its new kinds. On both, OpenTherm boilers, smart plugs, shutters, lights and radiator valves are shown, but with little dedicated control. | Testing with more hubs and devices, and dedicated controls for them, as owners report what they have. |
 | **The hub secret** is only fetched automatically in the hub's setup mode; otherwise it has to be pasted. That's the hardest step for non-technical users. | A guided setup page that walks through putting the hub in setup mode. |
 | **One hub** per dashboard. | Support for several hubs. |
 | **No HTTPS, and no password by default.** It's meant for a trusted home network; secrets travel over plain HTTP there. | Built-in HTTPS (e.g. a local certificate), and a password on by default. |
