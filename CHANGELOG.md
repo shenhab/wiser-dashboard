@@ -37,6 +37,16 @@ new version's heading.
 - Controls are bigger and easier to hit everywhere: nothing smaller than 44px on phones and tablets, text no smaller
   than 13px (12px on chart labels and the phone's tab bar), dropdowns show their whole value instead of being cut off,
   and switches take a tap well beyond their track.
+- **The Advanced tab is three groups instead of one row of eight.** **Settings** holds Hub settings, Waste guard,
+  Alerts, Google Home and AI assistants; **System** holds Updates and about, Hub and network, and Hub connection;
+  **Developer tools** holds Hub data and console. On a computer the menu stays beside the page; on a phone it's a list,
+  so every page can be found (four of the eight used to be cut off), and tapping the tab again goes back to it.
+- **Every raw hub field is in one place, Hub data and console, and is read-only until you edit it.** Updates and
+  about (formerly System) and Hub and network (formerly Network) no longer go on with every field of every section as
+  editable tables: values are shown as the hub reports them, true and false are no longer switches, and a field is
+  changed only through its pencil. Hub and network also leaves out the cards a hub doesn't report, instead of showing
+  dashes, and there's a way to find a section (a dropdown on a phone). Zone names moved from System to Hub settings.
+- The messages about a hub's certificate point to **Hub connection** under Advanced instead of "the setup page".
 
 ## 1.7.0 (2026-11-27)
 

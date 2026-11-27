@@ -147,7 +147,7 @@ type trustMode int
 const (
 	trustPinned  trustMode = iota // refused: the poller and discovery, which learn nothing
 	trustNew                      // pinned once the hub proves it knows the secret, if none is pinned yet
-	trustReplace                  // pinned in place of the pinned one: the setup page, for a replaced or reset hub
+	trustReplace                  // pinned in place of the pinned one: the hub connection dialog, for a replaced or reset hub
 )
 
 type hubTrust struct {
@@ -312,10 +312,10 @@ func (c *hubClient) check(cs tls.ConnectionState) error {
 		c.mu.Unlock()
 		return nil
 	case pinned == "":
-		return errors.New("the hub talks https with a certificate of its own, which isn't trusted yet: save the hub on the setup page to trust it")
+		return errors.New("the hub talks https with a certificate of its own, which isn't trusted yet: open Hub connection under Advanced and save the hub to trust it")
 	}
 	return fmt.Errorf("the hub's certificate has changed (now %s): it isn't the one trusted for this hub. "+
-		"If the hub was replaced or reset, save it again on the setup page to trust the new certificate", shortID(id))
+		"If the hub was replaced or reset, open Hub connection under Advanced and save it again to trust the new certificate", shortID(id))
 }
 
 // takeSeen is the certificate this client's connections accepted without

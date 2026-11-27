@@ -72,15 +72,16 @@ dashboard, Home Assistant, Google Home and AI assistants, so none of them has to
   an **OpenTherm** card (with the flow temperatures of each heating circuit and of hot water on second-generation
   hubs), what the hub supports, and an **Add a device** wizard (beta): pairing mode, the new device found, made to
   blink and attached to a room (a new one if needed), with the hub's acceptance checked.
-- **Advanced**:
-  - **Hub settings**: comfort mode, early-start limit, away temperature, hot water while away, valve protection,
-    daylight saving, and the boiler setup for reference.
-  - **Waste guard**: off, watch only or on; the time limit, what it covers, its alarms, and what it did.
-  - **Google Home**: Matter pairing and boost switch settings.
-  - **AI assistants**: MCP setup.
-  - **Alerts**: alert settings, with a ready-made Home Assistant setup.
-  - **System**, and **Network**: Wi-Fi trouble counters, networks the hub can see, router and setup network details.
-  - **Explorer & console**: read and send anything the hub's API offers.
+- **Advanced**, in three groups: a menu beside the page on a computer, a list on a phone.
+  - **Settings**: **Hub settings** (comfort mode, early-start limit, away temperature, hot water while away, valve
+    protection, daylight saving, zone names, and the boiler setup for reference); **Waste guard** (off, watch only or
+    on; the time limit, what it covers, its alarms, and what it did); **Alerts** (alert settings, with a ready-made
+    Home Assistant setup); **Google Home** (Matter pairing and boost switch settings); and **AI assistants** (MCP setup).
+  - **System**: **Updates and about** (the version, updates, and where the settings live); **Hub and network** (how the
+    hub is connected, Wi-Fi trouble counters where the hub reports them, networks the hub can see, router and setup
+    network details); and **Hub connection** (the hub's address, secret and certificate).
+  - **Developer tools**: **Hub data and console**, every field the hub's API offers. Values are shown as the hub
+    reports them, and nothing changes until you edit a field.
 - Works on phones, has light and dark themes, and lets you give heating zones your own names.
 
 ### History, insights and alerts
@@ -186,7 +187,7 @@ turns the MCP server off.
 ### Updates
 
 The version is always shown at the top of the page. The dashboard checks GitHub for a new release every 6 hours
-and shows **Update available** when there is one. Under **Advanced → System → Updates** you can see what's
+and shows **Update available** when there is one. Under **Advanced → Updates and about** you can see what's
 new, click **Update now**, or opt in to **Install updates automatically** (off by default).
 
 Releases are **signed**: CI signs each release's `SHA256SUMS.txt` with the project's Ed25519 key, kept only as
@@ -317,13 +318,13 @@ It needs TCP 8080 (dashboard, Home Assistant, MCP), UDP 5540 (Matter) and UDP 53
   when the hub redirects to https the dashboard switches and remembers. Such a hub signs its own certificate, so
   the dashboard pins it: the first time the hub proves it knows the secret, the certificate is saved (`hub_cert`
   in the config) and every later connection must show the same one. A hub replaced or reset shows another
-  certificate, and is refused until it's saved again on the setup page. The dashboard finds out how a hub talks
+  certificate, and is refused until it's saved again under **Advanced → Hub connection**. The dashboard finds out how a hub talks
   before sending it the secret, so the secret isn't sent over plain http to a hub that has https.
 - **Second-generation hubs serve more.** Once a hub says it is of hardware generation 2, the dashboard reads the
   rest of what it has: 23 further collections (automations, sensors, button panels, EV chargers, heat pumps, smoke
   alarms, lights, shutters, Zigbee groups, tariffs…), OpenTherm under its new spelling, its weather, the state of
   its own Matter bridge, seasonal comfort and its services. Home Assistant gets all of it through `/data/` like the
-  rest, and it's under Advanced → Explorer & console. A first-generation hub is asked for none of it. The hub's
+  rest, and it's under Advanced → Hub data and console. A first-generation hub is asked for none of it. The hub's
   Matter certificates are never read.
 
 ---

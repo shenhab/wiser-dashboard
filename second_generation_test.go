@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -106,6 +107,36 @@ func TestHubGeneration(t *testing.T) {
 		if got := hubGeneration(store); got != c.want {
 			t.Errorf("%s: generation %d, want %d", c.system, got, c.want)
 		}
+	}
+}
+
+// TestSetupReportsHowTheHubIsReached: the About card learns from the setup
+// endpoint whether the hub is reached over https and its certificate trusted.
+func TestSetupReportsHowTheHubIsReached(t *testing.T) {
+	hub := NewHub()
+	hub.SetTarget("192.168.1.5", "hub-secret")
+	ts := httptest.NewServer((&Server{hub: hub, store: NewStore(), configPath: "/somewhere/config.json"}).routes())
+	t.Cleanup(ts.Close)
+	about := func() map[string]any {
+		t.Helper()
+		res, err := http.Get(ts.URL + "/api/setup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var m map[string]any
+		if err := json.NewDecoder(res.Body).Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if got := about(); got["https"] != false || got["certTrusted"] != false || got["configPath"] != "/somewhere/config.json" || got["hasSecret"] != true {
+		t.Errorf("before anything is known: %v", got)
+	}
+	hub.trust.remember("192.168.1.5", "https://192.168.1.5")
+	hub.trust.setPin(strings.Repeat("0", 64))
+	if got := about(); got["https"] != true || got["certTrusted"] != true {
+		t.Errorf("once the hub is known to talk https: %v", got)
 	}
 }
 

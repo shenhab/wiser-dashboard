@@ -247,6 +247,9 @@ table.kv td.act { width: 1%; white-space: nowrap; text-align: right; }
 .side { display: flex; flex-direction: column; gap: 2px; }
 .side button { text-align: left; border: 0; background: transparent; padding: 8px 11px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; }
 .side button.on { background: var(--surface); box-shadow: var(--shadow); font-weight: 600; }
+.exp-find { width: 100%; margin-bottom: 6px; }
+/* On a phone the sections are a dropdown, not a strip of names to scroll. */
+.exp-pick { display: none; }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 13px; background: var(--surface-2); padding: 12px; border-radius: 12px; max-height: 480px; overflow: auto; }
 details > summary { cursor: pointer; color: var(--ink-2); font-size: 14px; list-style: none; user-select: none; font-weight: 540; padding: 9px 0; margin: -9px 0; }
 details > summary::-webkit-details-marker { display: none; }
@@ -260,6 +263,25 @@ details[open] > summary::before { transform: rotate(90deg); }
 .toast.err { background: var(--crit); color: #fff; }
 @keyframes pop { from { transform: translateY(10px); opacity: 0; } }
 
+/* ---- advanced: a menu beside the page, a list on a phone ---- */
+.adv { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.adv-nav { position: sticky; top: 86px; display: flex; flex-direction: column; gap: 18px; margin-top: 34px; }
+.adv-group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); margin: 0 0 4px 12px; font-weight: 640; }
+.adv-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink-2); padding: 9px 12px; border-radius: 11px; cursor: pointer; font-size: 14.5px; font-weight: 540; transition: background .12s; }
+.adv-item:hover { background: var(--surface-2); }
+.adv-item.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.adv-item .t { display: flex; flex-direction: column; min-width: 0; }
+.adv-item .line { display: none; font-size: 13.5px; font-weight: 400; color: var(--ink-3); margin-top: 2px; }
+.adv-item .note { font-size: 13px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+.adv-item .note.heat { color: var(--heat); }
+.adv-item .chev { margin-left: auto; color: var(--ink-3); font-size: 22px; font-weight: 300; line-height: 1; }
+.adv-page { min-width: 0; }
+.adv-crumb { display: none; }
+.adv-list { padding: 6px; }
+.adv-list .adv-item { padding: 12px; font-size: 15px; }
+.adv-list .adv-item .line { display: block; }
+.adv-list .adv-item.on { box-shadow: none; background: var(--surface-2); }
+
 /* ---- phone ---- */
 @media (max-width: 760px) {
   .bar { padding: 12px 16px; }
@@ -272,10 +294,13 @@ details[open] > summary::before { transform: rotate(90deg); }
   main { padding: 0 16px 110px; }
   .grid { grid-template-columns: 1fr; }
   .explorer { grid-template-columns: 1fr; }
-  .side { flex-direction: row; overflow-x: auto; }
+  .explorer .side { display: none; }
+  .exp-pick { display: block; width: 100%; margin-bottom: 12px; }
   .hstatus .txt { display: none; }
   .toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
   .sheet { padding: 0 16px 40px; }
+  .adv { grid-template-columns: 1fr; }
+  .adv-crumb { display: flex; margin-top: 8px; }
 }
 /* ---- touch ---- */
 /* A finger needs more room than a pointer: every target is at least 44px on phones and tablets. */
@@ -518,7 +543,7 @@ function render() {
   else html = ({home: viewHome, schedules: viewSchedules, insights: viewInsights, devices: viewDevices, advanced: viewAdvanced})[S.tab]();
   // Another tab, or another Advanced page, is a new page and starts afresh;
   // within one, only what changed is touched.
-  const page = S.tab + (S.tab === "advanced" ? "/" + S.adv : "");
+  const page = S.tab + (S.tab === "advanced" ? (S.adv ? "/page" : "/list") : "");
   if (page !== S.page) { S.page = page; v.replaceChildren(); }
   morph(v, html);
   renderOverlay();
@@ -535,7 +560,10 @@ function hubWaiting() {
     ${sections.Room?.error ? `<p class="mono small" style="max-width:640px;overflow-wrap:anywhere">${esc(sections.Room.error)}</p>` : ""}
     <p class="small">Settings are under Advanced, and so is the hub connection.</p><button class="btn primary" onclick="openSetup()">Hub connection</button></div>`;
 }
-function go(tab, adv) { S.tab = tab; S.edit = null; if (adv) S.adv = adv; localSet("tab", tab); window.scrollTo(0, 0); render(); if (tab === "insights") pollHistory(); if (tab !== "home") pollHealth(); }
+function go(tab, adv) {
+  S.edit = null;
+  if (adv) S.adv = adv; else if (tab === "advanced" && S.tab === "advanced" && narrow()) S.adv = null; // the tab again: back up to the list
+  S.tab = tab; localSet("tab", tab); window.scrollTo(0, 0); render(); if (tab === "insights") pollHistory(); if (tab !== "home") pollHealth(); }
 
 // ---------------- home ----------------
 function viewHome() {
@@ -1493,15 +1521,54 @@ function openThermCard() {
 }
 
 // ---------------- advanced ----------------
+// The Advanced tab's pages, in three groups. Each is [key, title, introduction,
+// whether changes go straight to the hub].
+const ADV = [
+  ["Settings", [
+    ["settings", "Hub settings", "Comfort mode, away mode, hot water and the rest of what the hub decides.", true],
+    ["guard", "Waste guard", "Rooms turned up by hand and forgotten go back to their schedule.", true],
+    ["alerts", "Alerts", "What the dashboard warns you about, and how the warnings reach your phone.", false],
+    ["smarthome", "Google Home", "Google Home, Apple Home and Alexa, through the dashboard's Matter bridge.", false],
+    ["mcp", "AI assistants", "Claude and other assistants reading and controlling the heating.", false],
+  ]],
+  ["System", [
+    ["system", "Updates and about", "This dashboard's version and updates, and where its settings live.", false],
+    ["network", "Hub and network", "How the hub is connected, and whether its Wi-Fi is troubling it.", false],
+  ]],
+  ["Developer tools", [
+    ["explorer", "Hub data and console", "Every field the hub exposes, as it reports it. Nothing changes until you edit a field.", false],
+  ]],
+];
+const ADV_PAGES = {settings: advSettings, guard: advGuard, smarthome: advSmartHome, mcp: advMCP, alerts: advAlerts, system: advSystem, network: advNetwork, explorer: advExplorer};
+const advPage = key => { for (const [, pages] of ADV) for (const p of pages) if (p[0] === key) return p; return null; };
+const narrow = () => matchMedia("(max-width: 760px)").matches;
+
+// viewAdvanced shows one page beside the menu. On a phone the menu is a page
+// of its own: nothing is selected until one is picked. It used to be one row
+// of eight names, of which a phone showed four.
 function viewAdvanced() {
-  const sub = {settings: advSettings, guard: advGuard, smarthome: advSmartHome, mcp: advMCP, alerts: advAlerts, system: advSystem, network: advNetwork, explorer: advExplorer};
-  if (!sub[S.adv]) S.adv = "settings";
-  const nAlerts = (S.state.alerts || []).filter(a => a.level !== "info").length;
-  return `<section class="hero" style="padding-bottom:0"><h1 style="margin-bottom:4px">Advanced</h1><p class="muted" style="margin:0">Everything the hub exposes. Changes go straight to the hub.</p></section>
-    <div class="row" style="margin:18px 0 0"><div class="seg" style="overflow-x:auto;max-width:100%">${[["settings", "Hub settings"], ["guard", "Waste guard"], ["smarthome", "Google Home"], ["mcp", "AI assistants"], ["alerts", "Alerts" + (nAlerts ? ` (${nAlerts})` : "")], ["system", "System"], ["network", "Network"], ["explorer", "Explorer & console"]].map(([k, l]) => `<button class="${S.adv === k ? "on" : ""}" onclick="S.adv='${k}';S.edit=null;render()">${l}</button>`).join("")}</div>
-    <button class="btn sm" style="margin-left:auto" onclick="openSetup()">Hub connection</button></div>
-    ${sub[S.adv]()}`;
+  if (!ADV_PAGES[S.adv]) S.adv = narrow() ? null : "settings";
+  if (!S.adv) return `<section class="hero"><h1 style="margin-bottom:4px">Advanced</h1><p class="muted" style="margin:0">Settings for the hub and the dashboard, its updates and connection, and tools for looking deeper.</p></section>
+    ${ADV.map(([group]) => `<div class="section-h"><h2>${group}</h2></div><div class="card adv-list">${advRows(group, true)}</div>`).join("")}`;
+  const [, title, line, writes] = advPage(S.adv);
+  return `<div class="adv"><nav class="adv-nav" aria-label="Advanced">${ADV.map(([group]) => `<div class="adv-group"><h2>${group}</h2>${advRows(group, false)}</div>`).join("")}</nav>
+    <div class="adv-page"><div class="adv-crumb"><button class="btn sm ghost" onclick="advBack()">${ICON.back}Advanced</button></div>
+    <section class="hero" style="padding-bottom:0"><h1 style="margin-bottom:4px">${title}</h1><p class="muted" style="margin:0">${line}${writes ? " Changes go straight to the hub." : ""}</p></section>
+    ${ADV_PAGES[S.adv]()}</div></div>`;
 }
+// advRows are a group's pages as menu rows. With their introduction (the list
+// on a phone), or as names only (the menu beside a page).
+function advRows(group, withLine) {
+  const nAlerts = (S.state.alerts || []).filter(a => a.level !== "info").length, u = S.state.update || {};
+  const pages = ADV.find(([g]) => g === group)[1].map(([k, title, line]) => {
+    const note = k === "alerts" && nAlerts ? `${nAlerts} warning${nAlerts > 1 ? "s" : ""}` : k === "system" && u.available && !u.busy ? "An update is available" : "";
+    return `<button class="adv-item ${S.adv === k ? "on" : ""}" ${S.adv === k ? 'aria-current="page"' : ""} onclick="go('advanced','${k}')"><span class="t">${title}${withLine ? `<span class="line">${line}</span>` : ""}${note ? `<span class="note ${k === "system" ? "heat" : ""}">${note}</span>` : ""}</span>${withLine ? '<span class="chev">›</span>' : ""}</button>`;
+  }).join("");
+  // The hub's address, secret and certificate are set in the hub connection dialog.
+  const hub = [sec("System")?.BrandName, sec("System")?.ActiveSystemVersion, S.state.hubIP].filter(Boolean).join(" · ");
+  return pages + (group === "System" ? `<button class="adv-item" onclick="openSetup()"><span class="t">Hub connection${withLine && hub ? `<span class="line">${esc(hub)}</span>` : ""}</span>${withLine ? '<span class="chev">›</span>' : ""}</button>` : "");
+}
+function advBack() { S.adv = null; S.edit = null; render(); window.scrollTo(0, 0); }
 function sysSwitch(field, on, label) {
   return `<label class="switch"><input type="checkbox" ${on ? "checked" : ""} onchange="patch('/data/domain/System',{${field}:this.checked},'${label} '+(this.checked?'on':'off'))"><span></span></label>`;
 }
@@ -1570,6 +1637,7 @@ function advSettings() {
       ${infoRow("Set up", sys.isProvisioned ? "Yes" : "No")}
       ${infoRow("System version", sys.ActiveSystemVersion)}
     </table></div>
+    <div class="section-h"><h2>Zone names</h2><span class="faint small">for this dashboard only</span></div><div class="card" style="padding:4px 18px">${zoneNames()}</div>
     <div class="faint xs" style="margin-top:12px">Settings are stored on the hub, so the Wiser app and Home Assistant see the same values.</div>`;
 }
 function advAlerts() {
@@ -1937,21 +2005,35 @@ async function updateAuto(on) {
   poll(true);
 }
 function advSystem() {
-  const sys = sec("System") || {};
-  let h = updateCard() + `<div class="section-h"><h2>System</h2></div><div class="card">${kvEditor(sys, "/data/domain/System", "sys")}</div>`;
-  const chans = sec("HeatingChannel") || [];
-  h += `<div class="section-h"><h2>Heating zones</h2></div><div class="grid">${chans.map(c => `<div class="card">
-    <div class="room-top"><div>${S.edit === "ch:" + c.id ? `<input type="text" id="editbox" value="${esc(chName(c))}" onkeydown="if(event.key==='Enter')saveChName(${c.id})"> <button class="btn sm primary" onclick="saveChName(${c.id})">Save</button>`
-      : `<h3>${esc(chName(c))} <button class="icon-btn" title="Rename (dashboard only)" onclick="startEdit('ch:${c.id}')">✎</button></h3>`}
-      <div class="sub">Hub output ${esc(c.Name)} · ${(c.RoomIds || []).map(id => esc(rooms().find(r => r.id === id)?.Name || id)).join(", ") || "no rooms"}</div></div>
-      <span class="chip ${c.HeatingRelayState === "On" ? "heat" : ""}">${c.HeatingRelayState === "On" ? ICON.flame + "On" : "Off"}</span></div>
-    <details style="margin-top:12px"><summary>All fields</summary>${kvEditor(c, "/data/domain/HeatingChannel/" + c.id, "hc" + c.id)}</details></div>`).join("")}</div>`;
-  for (const name of ["Zigbee", "Cloud", "opentherm", "status", ...(S.state.extras || [])]) {
-    const d = sec(name); if (d == null) continue;
-    h += `<div class="section-h"><h2>${esc(name)}</h2></div>`;
-    h += Array.isArray(d) ? `<div class="grid">${d.map(o => `<div class="card">${kvEditor(o, endpointFor(name, o), name + o.id)}</div>`).join("") || `<div class="faint">empty</div>`}</div>` : `<div class="card">${kvEditor(d, endpointFor(name, d), name)}</div>`;
-  }
-  return h;
+  const sys = sec("System") || {}, m = S.state.matter || {};
+  if (!S.about) loadAbout();
+  const a = S.about || {};
+  return updateCard() + `<div class="section-h"><h2>About</h2></div><div class="card" style="padding:4px 18px"><table class="kv">
+      ${infoRow("Hub", [sys.BrandName, sys.ActiveSystemVersion].filter(Boolean).join(" "))}
+      ${infoRow("Hub address", S.state.hubIP)}
+      ${infoRow("Hub hardware", sys.HardwareGeneration != null ? "Generation " + sys.HardwareGeneration : null)}
+      ${infoRow("Hub connection", a.configPath == null ? null : a.https ? a.certTrusted ? "Https, the hub's certificate trusted" : "Https, the hub's certificate not trusted yet" : "Plain http",
+        a.https ? "Every connection must show the certificate saved for this hub" : "The hub's own API with its secret")}
+      ${infoRow("Settings, history and pairings", a.configPath, "Kept on the computer running the dashboard, readable only by its user")}
+      ${infoRow("Dashboard password", S.state.passwordSet ? "On" : "Off", S.state.passwordSet ? "" : "Anyone who can open the dashboard can control the heating")}
+      ${infoRow("Matter bridge", m.available ? m.running ? "Running" : "Stopped" : "Not in this build", "The dashboard's own bridge to Google Home, Apple Home and Alexa")}
+      ${infoRow("On your network", S.state.lanURL, "Where other devices can open the dashboard")}
+    </table>
+    <div class="row" style="margin-top:14px"><button class="btn sm" onclick="openSetup()">Hub connection</button><span class="faint xs">The hub's address, secret and certificate.</span></div></div>`;
+}
+// loadAbout reads where the dashboard keeps its settings and how it reaches the hub, for the About card.
+async function loadAbout() {
+  try { S.about = await api("/api/setup"); if (S.tab === "advanced" && S.adv === "system") render(); } catch { S.about = {}; }
+}
+// zoneNames are the names this dashboard gives the hub's heating outputs; the hub's own names stay as they are.
+function zoneNames() {
+  return (sec("HeatingChannel") || []).map(c => {
+    const who = (c.RoomIds || []).map(id => esc(rooms().find(r => r.id === id)?.Name || id)).join(", ") || "no rooms";
+    return `<div class="setting"><div class="l">${S.edit === "ch:" + c.id
+      ? `<b><input type="text" id="editbox" value="${esc(chName(c))}" aria-label="Zone name" onkeydown="if(event.key==='Enter')saveChName(${c.id})"> <button class="btn sm primary" onclick="saveChName(${c.id})">Save</button> <button class="btn sm" onclick="S.edit=null;render()">Cancel</button></b>`
+      : `<b>${esc(chName(c))} <button class="icon-btn" title="Rename (dashboard only)" aria-label="Rename ${esc(chName(c))}" onclick="startEdit('ch:${c.id}')">✎</button></b>`}<span>Hub output ${esc(c.Name)} · ${who}</span></div>
+      <span class="chip ${c.HeatingRelayState === "On" ? "heat" : ""}">${c.HeatingRelayState === "On" ? ICON.flame + "On" : "Off"}</span></div>`;
+  }).join("");
 }
 async function saveChName(id) {
   const name = $("#editbox").value; S.edit = null;
@@ -1961,22 +2043,27 @@ async function saveChName(id) {
 function advNetwork() {
   const n = sec("network") || {}, st = n.Station || {}, dh = st.DhcpStatus || {}, tcp = n.TcpStats_SinceBoot || {}, hc = n.HealthCheckStats || {};
   const retr = tcp.SegmentsSent_Count ? (100 * tcp.SegmentRetransmissions_Count / tcp.SegmentsSent_Count) : null;
+  // Second-generation hubs report little of this. A card of dashes says less than one line saying so.
+  const health = retr != null || tcp.SegmentsSent_Count != null || hc.WifiLastUptime != null, trouble = Object.values(hc).some(v => v != null);
   let h = `<div class="section-h"><h2>Wi-Fi</h2></div><div class="grid">
     <div class="card"><div class="room-top"><h3>${esc(st.SSID || "–")}</h3><span class="chip ${st.ConnectionStatus === "Connected" ? "good" : "crit"}">${esc(st.ConnectionStatus || "–")}</span></div>
       <div class="stats" style="margin-top:14px">
         <div class="stat"><div class="k">IP</div><div class="v num" style="font-size:15px">${esc(dh.IPv4Address || "–")}</div></div>
         <div class="stat"><div class="k">Signal</div><div class="v num">${st.RSSI ? st.RSSI.Current + " dBm" : "–"}</div></div>
-        <div class="stat"><div class="k">Channel</div><div class="v num">${esc(st.Channel ?? "–")}</div></div>
+        <div class="stat"><div class="k">Channel</div><div class="v num">${st.Channel == null ? "–" : st.Channel >= 1 && st.Channel <= 14 ? st.Channel : "Not reported"}</div></div>
       </div><div class="faint small" style="margin-top:10px">Hostname ${esc(st.MdnsHostname || "–")}</div></div>
-    <div class="card"><div class="room-top"><h3>Connection health</h3>${retr != null ? `<span class="chip ${retr > 20 ? "crit" : retr > 5 ? "warn" : "good"}">${retr > 20 ? "⚠ " : ""}${retr.toFixed(0)}% resent</span>` : ""}</div>
+    ${health ? `<div class="card"><div class="room-top"><h3>Connection health</h3>${retr != null ? `<span class="chip ${retr > 20 ? "crit" : retr > 5 ? "warn" : "good"}">${retr > 20 ? "⚠ " : ""}${retr.toFixed(0)}% resent</span>` : ""}</div>
       <div class="stats" style="margin-top:14px">
         <div class="stat"><div class="k">Packets sent</div><div class="v num">${tcp.SegmentsSent_Count ?? "–"}</div></div>
         <div class="stat"><div class="k">Resent</div><div class="v num">${tcp.SegmentRetransmissions_Count ?? "–"}</div></div>
         <div class="stat"><div class="k">Wi-Fi up</div><div class="v num">${hc.WifiLastUptime != null ? dur(hc.WifiLastUptime / 60) : "–"}</div></div>
       </div>
-      ${retr > 20 ? `<div class="callout crit" style="margin-top:12px">Most of the hub's network traffic is being resent, which is why big responses stall. Improve its Wi-Fi link: a mesh point nearby, or a 2.4 GHz-only network.</div>` : ""}</div></div>`;
+      ${retr > 20 ? `<div class="callout crit" style="margin-top:12px">Most of the hub's network traffic is being resent, which is why big responses stall. Improve its Wi-Fi link: a mesh point nearby, or a 2.4 GHz-only network.</div>` : ""}</div>` : ""}
+    ${trouble ? "" : `<div class="card"><div class="room-top"><h3>Wi-Fi trouble</h3><span class="chip">Not reported</span></div>
+      <div class="callout info" style="margin-top:12px">This hub doesn't report how its Wi-Fi has been behaving, so there is nothing to check.</div></div>`}</div>`;
   const ap = n.AccessPoint || {}, pings = hc.ExternalPing_Count, pingFail = hc.ExternalPingFailed_Count;
-  h += `<div class="section-h"><h2>Wi-Fi trouble since the hub last restarted</h2></div><div class="grid">
+  h += trouble
+    ? `<div class="section-h"><h2>Wi-Fi trouble since the hub last restarted</h2></div><div class="grid">
     <div class="card"><div class="stats">
       <div class="stat"><div class="k">Disconnects</div><div class="v num">${hc.StationTransitionToDisconnected_Count ?? "–"}</div></div>
       <div class="stat"><div class="k">Router not found</div><div class="v num">${hc.WifiStateApNotFound_Count ?? "–"}</div></div>
@@ -1986,8 +2073,10 @@ function advNetwork() {
       <div class="stat"><div class="k">Internet checks failed</div><div class="v num">${pingFail ?? "–"}</div><div class="faint xs">of ${pings ?? "–"}</div></div>
       <div class="stat"><div class="k">Best signal</div><div class="v num">${st.RSSI?.Max != null ? st.RSSI.Max + " dBm" : "–"}</div></div>
       <div class="stat"><div class="k">Channel changes</div><div class="v num">${hc.WifiChannelChanges ?? "–"}</div></div>
-    </div>${wifiVerdict(hc, st)}</div>
-    <div class="card"><h3 style="font-size:15px">Router and addresses</h3><table class="kv" style="margin-top:8px">
+    </div>${wifiVerdict(hc, st)}</div>`
+    : `<div class="section-h"><h2>Router and addresses</h2></div><div class="grid">`;
+  // The router and the hub's own setup network, under whichever heading came first.
+  h += `<div class="card"><h3 style="font-size:15px">Router and addresses</h3><table class="kv" style="margin-top:8px">
       ${infoRow("Router (gateway)", dh.IPv4DefaultGateway)}
       ${infoRow("DNS", [dh.IPv4PrimaryDNS, dh.IPv4SecondaryDNS].filter(v => v && v !== "0.0.0.0").join(", "))}
       ${infoRow("Address lease", dh.LeaseTime ? dur(dh.LeaseTime / 60) : null)}
@@ -2000,9 +2089,9 @@ function advNetwork() {
       ${!ap.Enabled ? `<span class="chip good">Off</span>` : `<span class="chip ${ap.SecurityMode === "Open" ? "crit" : "warn"}">On${ap.SecurityMode === "Open" ? ", no password" : ""}</span>`}</div>
       ${!ap.Enabled ? `<div class="callout info" style="margin-top:12px">Switched off. The hub only opens it in setup mode${ap.SecurityMode === "Open" ? ", and it has no password then, so finish setup promptly whenever you use it" : ""}.</div>`
         : ap.SecurityMode === "Open" ? `<div class="callout crit" style="margin-top:12px">The hub's setup Wi-Fi <b>${esc(ap.NetworkInterface?.HostName || "WiserHeat…")}</b> is on and has no password: anyone nearby can join it and read the hub's secret. Finish setup, or turn the hub off and on to close it.</div>` : ""}
-    </div></div>`;
+    </div>`;
   if (st.DetectedAccessPoints?.length) h += `<div class="section-h"><h2>Networks the hub can see</h2></div><div class="card"><table class="kv">${st.DetectedAccessPoints.map(a => `<tr><td class="key">${esc(a.SSID)}</td><td>ch ${a.Channel}</td><td class="num">${a.RSSI} dBm</td></tr>`).join("")}</table></div>`;
-  return h + `<div class="section-h"><h2>All network fields</h2></div><div class="card">${kvEditor(n, "/data/network/", "net")}</div>`;
+  return h + `<div class="row" style="margin-top:18px"><button class="btn sm ghost" onclick="S.exp='network';go('advanced','explorer')">Every network field, as the hub reports it ›</button></div>`;
 }
 function wifiVerdict(hc, st) {
   const tips = [];
@@ -2021,8 +2110,10 @@ function advExplorer() {
   else body = d ? `<div class="card">${kvEditor(d, endpointFor(S.exp, d), "x" + S.exp)}</div>` : "";
   const c = S.consoleIn, o = S.consoleOut;
   const paths = [...names.map(hubPath)];
-  return `<div class="explorer" style="margin-top:20px">
-    <div class="side">${names.map(n => `<button class="${n === S.exp ? "on" : ""}" onclick="S.exp='${n}';S.edit=null;render()"><span>${esc(n)}</span>${S.state.sections[n].error ? `<span title="${esc(S.state.sections[n].error)}">⚠︎</span>` : ""}</button>`).join("")}</div>
+  return `<div class="callout info" style="margin-top:18px">For looking into the hub's API. Values are shown exactly as the hub reports them, and nothing changes until you tap <b>✎</b> next to a field, change it and save.</div>
+    <div class="explorer" style="margin-top:16px">
+    <select class="exp-pick" aria-label="Section" onchange="S.exp=this.value;S.edit=null;render()">${names.map(n => `<option ${n === S.exp ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <div class="side"><input type="search" class="exp-find" placeholder="Find a section" aria-label="Find a section" value="${esc(S.expFind || "")}" oninput="S.expFind=this.value;render()">${names.filter(n => !S.expFind || n.toLowerCase().includes(S.expFind.toLowerCase())).map(n => `<button class="${n === S.exp ? "on" : ""}" onclick="S.exp='${n}';S.edit=null;render()"><span>${esc(n)}</span>${S.state.sections[n].error ? `<span title="${esc(S.state.sections[n].error)}">⚠︎</span>` : ""}</button>`).join("")}</div>
     <div style="min-width:0">
       <div class="row between" style="margin-bottom:12px"><div><b>${esc(S.exp)}</b> <span class="faint small">· fetched ${ago(e.fetched)}${e.error ? " · " + esc(e.error) : ""}</span></div>
         <button class="btn sm" onclick="api('/api/refresh',{section:S.exp}).then(()=>toast('Refresh queued'))">Refresh</button></div>
@@ -2037,7 +2128,7 @@ function advExplorer() {
         </div>
         <textarea rows="5" placeholder='Body (JSON), e.g. {"RequestOverride":{"Type":"Manual","SetPoint":200}}' oninput="S.consoleIn.body=this.value" style="margin-top:8px">${esc(c.body)}</textarea>
         ${o ? `<div class="row" style="margin:10px 0 6px"><span class="chip ${o.status >= 200 && o.status < 300 && !o.error ? "good" : "crit"}">${o.status || "no response"}</span><span class="faint small">${o.ms} ms${o.error ? " · " + esc(o.error) : ""}</span></div><pre>${esc(pretty(o.body))}</pre>` : ""}
-        <div class="faint xs" style="margin-top:8px">Requests go straight to the hub with its secret attached. Avoid GET /data/domain/ — this hub stalls on the full dump.</div>
+        <div class="faint xs" style="margin-top:8px">Requests go straight to the hub with its secret attached. On a first-generation hub, avoid GET /data/domain/: it stalls on the full dump.</div>
       </div>
     </div></div>`;
 }
@@ -2064,9 +2155,9 @@ function kvRows(obj, endpoint, scope, path, depth) {
       const raw = typeof v === "string" ? v : JSON.stringify(v);
       val = `<input type="text" id="editbox" value="${esc(raw)}" style="width:100%" onkeydown="if(event.key==='Enter')saveField('${enc}');if(event.key==='Escape')cancelEdit()">`;
       act = `<button class="btn sm primary" onclick="saveField('${enc}')">Save</button> <button class="btn sm" onclick="cancelEdit()">✕</button>`;
-    } else if (typeof v === "boolean") {
-      val = `<label class="switch"><input type="checkbox" ${v ? "checked" : ""} onchange="toggleField('${enc}',this.checked)"><span></span></label>`;
     } else {
+      // A raw field is never a switch: it is shown as the hub reports it (true
+      // and false included) and changed only through its pencil.
       val = `<span class="mono">${esc(Array.isArray(v) ? JSON.stringify(v) : v)}</span>`;
       act = `<button class="icon-btn" title="Edit" aria-label="Edit ${esc(k)}" onclick="startEdit('${key}')">✎</button>`;
     }
@@ -2089,7 +2180,6 @@ async function saveField(enc) {
   S.edit = null;
   await patch(endpoint, nestBody(path, val), `${path.join(".")} saved`);
 }
-function toggleField(enc, val) { const {endpoint, path} = JSON.parse(decodeURIComponent(enc)); patch(endpoint, nestBody(path, val), `${path.join(".")} ${val ? "on" : "off"}`); }
 // OUTSIDE_DOMAIN is where the sections a hub keeps outside /data/domain/ live.
 // Everything else is a domain collection. The second generation's OpenTherm
 // is under its own spelling, its weather is split in three and only the two
@@ -2156,6 +2246,7 @@ async function saveSetup() {
 }
 
 // ---------------- boot ----------------
+matchMedia("(max-width: 760px)").addEventListener("change", () => { if (S.tab === "advanced") render(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && (S.sheet != null || (S.setupOpen && S.state?.configured))) closeOverlay(); });
 (() => { const t = localGet("theme"); if (t) document.documentElement.dataset.theme = t; })();
 render();
