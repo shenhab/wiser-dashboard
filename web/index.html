@@ -377,7 +377,7 @@ async function run(key, fn) {
 // ---------------- polling ----------------
 async function poll(force) {
   try { S.state = await api("/api/state"); }
-  catch { $("#status").innerHTML = `<span class="dot err"></span><span class="txt">Dashboard server unreachable</span>`; return; }
+  catch { morph($("#status"), `<span class="dot err"></span><span class="txt">Dashboard server unreachable</span>`); return; }
   // After an update the server is a new version: reload to get its page too.
   if (S.version && S.state.version && S.state.version !== S.version) { localSet("updated", S.state.version); location.reload(); return; }
   S.version = S.state.version;
@@ -416,13 +416,13 @@ function renderStatus() {
   const failing = st.configured && !fresh && !restored && errs > 0;
   const dot = !st.configured || failing ? "err" : errs || restored ? "busy" : fresh ? "ok" : "busy";
   const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  $("#status").innerHTML = `
+  morph($("#status"), `
     ${st.queue > 0 ? `<span class="chip warn"><span class="spin"></span>${st.queue} sending</span>` : ""}
     <span class="dot ${dot}" title="${esc(st.hubIP || "")}"></span>
     <span class="txt" ${restored ? `title="The dashboard restarted; this is what it last knew. Controls still work."` : ""}>${!st.configured ? "Not connected" : restored ? `Showing saved data (${ago(st.sections.Room.fetched)}) · waiting for the hub` : fresh ? "Updated " + ago(fresh) : failing ? "Can't read the hub" : "Connecting…"}</span>
     ${st.update?.busy && st.update.busy !== "checking" ? `<span class="chip warn"><span class="spin"></span>Updating…</span>` : st.update?.available ? `<button class="chip heat" style="border:0;cursor:pointer" onclick="go('advanced','system')" title="Version ${esc(st.update.latest)} is available">Update available</button>` : ""}
     <span class="txt faint xs" title="Wiser Dashboard version">${esc(st.version || "")}</span>
-    <button class="icon-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()" style="width:30px;height:30px">${theme === "dark" ? ICON.sun : ICON.moon}</button>`;
+    <button class="icon-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()" style="width:30px;height:30px">${theme === "dark" ? ICON.sun : ICON.moon}</button>`);
 }
 function toggleTheme() {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -430,16 +430,76 @@ function toggleTheme() {
   document.documentElement.dataset.theme = next; localSet("theme", next); renderStatus(); render();
 }
 
+// ---------------- redrawing without disturbing ----------------
+// Each view is drawn as one piece of markup. Putting new markup in used to
+// mean replacing all of it, and with a hub refreshing several times a minute
+// that closed any section the user had opened, took away focus and typed text,
+// and could swallow a tap made at that moment. morph instead matches the new
+// markup against what is on the page: a node that is the same stays exactly
+// as it is (scroll, focus, an opened section, an animation), and only what
+// differs is changed.
+function morph(el, html) {
+  const fresh = document.createElement("template");
+  fresh.innerHTML = html;
+  match(el, [...el.childNodes], [...fresh.content.childNodes]);
+}
+// same says whether a node can stand for another: the same kind, and for
+// elements the same tag and id.
+const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.localName === b.localName && a.id === b.id));
+// match brings a node's children (old) to be fresh, in order. A fresh node
+// with an id takes the old one with that id, wherever it is; one without takes
+// the next old one of its kind that no id has taken. A node nothing stands for
+// is put in its place; old nodes left over go.
+function match(parent, old, fresh) {
+  const byId = new Map(), loose = [];
+  for (const o of old) { if (o.nodeType === 1 && o.id) byId.set(o.id, o); else loose.push(o); }
+  let tail = null; // the last node put in place
+  // place puts a node right after tail, moving it only if it isn't there.
+  const place = node => {
+    if (tail ? tail.nextSibling !== node : parent.firstChild !== node) parent.insertBefore(node, tail ? tail.nextSibling : null);
+    tail = node;
+  };
+  for (const node of fresh) {
+    let found = node.nodeType === 1 && node.id ? byId.get(node.id) : undefined;
+    if (found && !same(found, node)) found = undefined; // an id reused on another kind of node
+    else if (found) byId.delete(node.id);
+    if (!found) {
+      const i = !loose.length ? -1 : same(loose[0], node) ? 0 : loose.findIndex(o => same(o, node));
+      if (i >= 0) found = loose.splice(i, 1)[0];
+    }
+    if (found) update(found, node);
+    place(found || node);
+  }
+  for (const o of loose) o.remove();
+  for (const o of byId.values()) o.remove();
+}
+// update makes a node be another without replacing it.
+function update(node, fresh) {
+  if (node.nodeType !== 1) { if (node.nodeValue !== fresh.nodeValue) node.nodeValue = fresh.nodeValue; return; }
+  for (const a of fresh.attributes) if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+  for (const a of [...node.attributes]) {
+    // A section the user opened stays open: the markup never closes one.
+    if (!fresh.hasAttribute(a.name) && !(a.name === "open" && node.localName === "details")) node.removeAttribute(a.name);
+  }
+  match(node, [...node.childNodes], [...fresh.childNodes]);
+}
+
 // ---------------- render ----------------
 function render() {
-  $("#tabs").innerHTML = TABS.map(([k, l, i]) => `<button class="${S.tab === k ? "on" : ""}" onclick="go('${k}')" aria-current="${S.tab === k}">${i}<span>${l}</span></button>`).join("");
+  morph($("#tabs"), TABS.map(([k, l, i]) => `<button class="${S.tab === k ? "on" : ""}" onclick="go('${k}')" aria-current="${S.tab === k}">${i}<span>${l}</span></button>`).join(""));
   const v = $("#view");
   if (!S.state) return;
-  if (!S.state.configured) v.innerHTML = `<div class="empty"><h2 style="color:var(--ink)">Let's connect to your hub</h2><p>The dashboard needs your Wiser hub's address and secret.</p><button class="btn primary" onclick="openSetup()">Set up</button></div>`;
+  let html;
+  if (!S.state.configured) html = `<div class="empty"><h2 style="color:var(--ink)">Let's connect to your hub</h2><p>The dashboard needs your Wiser hub's address and secret.</p><button class="btn primary" onclick="openSetup()">Set up</button></div>`;
   // Advanced holds the settings and the hub connection, so it stays reachable
   // whatever the hub is doing; the other tabs need the hub's rooms.
-  else if (!sec("Room") && S.tab !== "advanced") v.innerHTML = hubWaiting();
-  else v.innerHTML = ({home: viewHome, schedules: viewSchedules, insights: viewInsights, devices: viewDevices, advanced: viewAdvanced})[S.tab]();
+  else if (!sec("Room") && S.tab !== "advanced") html = hubWaiting();
+  else html = ({home: viewHome, schedules: viewSchedules, insights: viewInsights, devices: viewDevices, advanced: viewAdvanced})[S.tab]();
+  // Another tab, or another Advanced page, is a new page and starts afresh;
+  // within one, only what changed is touched.
+  const page = S.tab + (S.tab === "advanced" ? "/" + S.adv : "");
+  if (page !== S.page) { S.page = page; v.replaceChildren(); }
+  morph(v, html);
   renderOverlay();
 }
 // hubWaiting is what the tabs that need rooms show until there are any: a
@@ -825,14 +885,14 @@ function openRoom(id) { S.sheet = id; S.edit = null; render(); pollHistory(); }
 function closeOverlay() { S.sheet = null; S.edit = null; S.setupOpen = false; render(); }
 function renderOverlay() {
   const o = $("#overlay");
-  const prevScroll = o.querySelector(".sheet")?.scrollTop || 0;
-  if (S.setupOpen) { o.innerHTML = setupHTML(); return; }
-  if (S.add) { if (document.activeElement?.id !== "add-room-name") o.innerHTML = addDeviceHTML(); return; }
-  if (S.sheet == null) { o.innerHTML = ""; return; }
+  // All of these leave alone what they can, so a room's sheet keeps its place
+  // and anything typed in a dialog stays, through every refresh.
+  if (S.setupOpen) { morph(o, setupHTML()); return; }
+  if (S.add) { morph(o, addDeviceHTML()); return; }
+  if (S.sheet == null) { morph(o, ""); return; }
   const r = rooms().find(r => r.id === S.sheet);
-  if (!r) { o.innerHTML = ""; return; }
-  o.innerHTML = `<div class="scrim" onclick="closeOverlay()"></div><aside class="sheet" role="dialog" aria-label="${esc(r.Name)}">${roomSheet(r)}</aside>`;
-  o.querySelector(".sheet").scrollTop = prevScroll;
+  if (!r) { morph(o, ""); return; }
+  morph(o, `<div class="scrim" onclick="closeOverlay()"></div><aside class="sheet" role="dialog" aria-label="${esc(r.Name)}">${roomSheet(r)}</aside>`);
 }
 // ---------------- add a device (beta) ----------------
 // KIND names each kind of device a hub can list. The second generation adds the kinds after UnderFloorHeating.

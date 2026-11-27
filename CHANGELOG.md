@@ -28,6 +28,11 @@ new version's heading.
 - Devices of the new kinds (lights, shutters, sensors, button panels, smoke alarms, EV chargers…) are named on the
   Devices page instead of shown by their hub code.
 
+### Fixed
+- The page no longer rebuilds from scratch whenever the hub's data refreshes, which happens several times a minute.
+  Only what changed is updated: a section you opened stays open, what you type keeps its place and its text (the
+  hub's secret in the hub connection dialog included), and a tap made as the data refreshes isn't lost.
+
 ## 1.7.0 (2026-11-27)
 
 ### Added
