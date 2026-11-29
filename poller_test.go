@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -403,4 +404,19 @@ func TestReadMeetingAPauseKeepsItsTurn(t *testing.T) {
 	})
 	_, store, clock := polling(t, flaky)
 	advanceUntil(t, clock, time.Second, func() bool { return store.has("schedules") && store.has("network") })
+}
+
+// TestNoCutOffIsSavedAsNothing: a hub that serves the whole read leaves no
+// cut-off in the saved data.
+func TestNoCutOffIsSavedAsNothing(t *testing.T) {
+	store := NewStore()
+	store.set("Room", []byte(`[]`), 0)
+	path := t.TempDir() + "/hub-data.json"
+	if err := store.Save(path, "192.168.1.5"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if strings.Contains(string(b), "wholeDomainCutOff") {
+		t.Errorf("saved %s", b)
+	}
 }
