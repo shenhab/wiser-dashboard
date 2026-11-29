@@ -6,6 +6,17 @@ What changed in each release of Wiser Dashboard. The newest is at the top. Versi
 Every pull request that changes what users see adds a line under **Unreleased**; releasing moves those lines under the
 new version's heading.
 
+## Unreleased
+
+### Added
+- **Matter**: each room's thermostat shows whether the room is heating right now or idle; each room with a Wiser
+  room thermostat gets a **"<Room> humidity"** sensor; and a **Boiler on** contact sensor opens while any heating
+  channel's relay is on, for routines and notifications.
+
+### Fixed
+- **Matter**: rooms the bridge first saw after it was online (the hub unreachable at startup, or a new room) showed
+  only their target in Google Home, Apple Home and Alexa, never their temperature.
+
 ## 1.7.0 (2026-11-27)
 
 ### Added

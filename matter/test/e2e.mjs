@@ -5,7 +5,7 @@
 //
 //   node test/e2e.mjs path/to/wiser-matter
 import { Environment, Logger, LogLevel } from "@matter/main";
-import { BooleanState, BridgedDeviceBasicInformation, GeneralCommissioning, OnOff, TemperatureMeasurement, Thermostat } from "@matter/main/clusters";
+import { BooleanState, BridgedDeviceBasicInformation, GeneralCommissioning, OnOff, RelativeHumidityMeasurement, TemperatureMeasurement, Thermostat } from "@matter/main/clusters";
 import { ManualPairingCodeCodec } from "@matter/main/types";
 import { CommissioningController } from "@project-chip/matter.js";
 import { spawn } from "node:child_process";
@@ -49,11 +49,16 @@ async function until(fn, ms = 20_000) {
 const domain = {
     System: {},
     Room: [
-        { id: 1, Name: "Upper Floor", CalculatedTemperature: 195, CurrentSetPoint: -200 },
-        { id: 2, Name: "Ground Floor", CalculatedTemperature: 201, CurrentSetPoint: 200 },
+        { id: 1, Name: "Upper Floor", CalculatedTemperature: 195, CurrentSetPoint: -200, RoomStatId: 7, PercentageDemand: 0, ControlOutputState: "Off" },
+        { id: 2, Name: "Ground Floor", CalculatedTemperature: 201, CurrentSetPoint: 200, PercentageDemand: 45, ControlOutputState: "On" },
     ],
+    // Only Upper Floor has a room thermostat, so only it gets a humidity sensor.
+    RoomStat: [{ id: 7, MeasuredTemperature: 195, MeasuredHumidity: 59 }],
+    HeatingChannel: [{ id: 1, Name: "Channel 1", RoomIds: [1, 2], HeatingRelayState: "Off" }],
     HotWater: [{ id: 2, WaterHeatingState: "Off" }],
 };
+// Devices: 2 rooms, 2 boosts, hot water, Upper Floor humidity, Boiler on.
+const DEVICES = 7;
 const patches = [];
 let unauthorized = 0;
 // A slow hub: readings are captured when asked and answered later, like a real
@@ -126,7 +131,7 @@ await until(() => unauthorized > 0, 10_000);
 check("wrong secret is refused by the API", unauthorized > 0);
 bridge.stdin.write(JSON.stringify({ secret: SECRET }) + "\n");
 
-const first = await until(() => statuses.find(s => s.devices >= 5), 60_000);
+const first = await until(() => statuses.find(s => s.devices >= DEVICES), 60_000);
 check("bridge starts and reports pairing codes", !!first?.manualCode, first && `manual ${first.manualCode}, ${first.devices} devices`);
 if (!first) {
     console.log(bridgeLog);
@@ -201,6 +206,15 @@ check(
         (await tGround.getOccupiedHeatingSetpointAttribute(true)) === 2000,
 );
 check("hot water shows off", (await hwOnOff.getOnOffAttribute(true)) === false);
+check("a room drawing heat shows Heating", (await tGround.getThermostatRunningStateAttribute(true))?.heat === true);
+check("a room not drawing heat shows idle", (await tUpper.getThermostatRunningStateAttribute(true))?.heat === false);
+const upperHumidity = (await byName("Upper Floor humidity"))?.getClusterClient(RelativeHumidityMeasurement.Cluster);
+const humidity = () => upperHumidity?.getMeasuredValueAttribute(true).catch(() => undefined);
+check("a room thermostat's humidity is a humidity sensor", (await humidity()) === 5900, `${await humidity()}`);
+check("a room without a room thermostat has no humidity sensor", !(await byName("Ground Floor humidity")));
+const boiler = (await byName("Boiler on"))?.getClusterClient(BooleanState.Cluster);
+const boilerClosed = () => boiler?.getStateValueAttribute(true).catch(() => undefined);
+check("Boiler on reads closed while no heating relay is on", (await boilerClosed()) === true, `${await boilerClosed()}`);
 
 // Commands
 patches.length = 0;
@@ -301,14 +315,14 @@ check("boost switch turns off when the boost ends", !!endedOff);
 
 // Settings from the dashboard: length, increase, and which rooms get a switch.
 bridge.stdin.write(JSON.stringify({ boost: { minutes: 60, delta: 20, off: { 1: true } } }) + "\n");
-const removed = await until(() => statuses.findLast(s => s.devices === 4), 20_000);
+const removed = await until(() => statuses.findLast(s => s.devices === DEVICES - 1), 20_000);
 check("turning a room's switch off in settings removes it", !!removed);
 patches.length = 0;
 await gBoost.on();
 p = await until(() => patches.find(x => x.path === "/data/domain/Room/2"));
 check("new settings apply: +2° for 60 min", p?.data.RequestOverride.DurationMinutes === 60 && p?.data.RequestOverride.SetPoint === 205, JSON.stringify(p?.data));
 bridge.stdin.write(JSON.stringify({ boost: { minutes: 30, delta: 30, off: {} } }) + "\n");
-const back = await until(() => statuses.findLast(s => s.devices === 5), 20_000);
+const back = await until(() => statuses.findLast(s => s.devices === DEVICES), 20_000);
 check("turning it back on brings the switch back", !!back);
 const upperBoostAgain = await until(async () => { const d = await byName("Upper Floor heating boost"); return d && d.number !== upperBoost.number ? null : d; }, 60_000);
 check("the switch comes back with the same endpoint number", upperBoostAgain?.number === upperBoost.number, `${upperBoost.number} -> ${upperBoostAgain?.number}`);
@@ -317,7 +331,7 @@ check("the bridge marks its requests for the waste guard", patches.every(x => x.
 
 // The waste guard's Heating alert: a contact sensor, closed normally, open on an alert.
 bridge.stdin.write(JSON.stringify({ alert: { enabled: true, on: false } }) + "\n");
-check("turning the waste guard on adds the Heating alert", !!(await until(() => statuses.findLast(s => s.devices === 6), 20_000)));
+check("turning the waste guard on adds the Heating alert", !!(await until(() => statuses.findLast(s => s.devices === DEVICES + 1), 20_000)));
 const alertDev = await until(() => byName("Heating alert"), 60_000);
 const alertState = alertDev?.getClusterClient(BooleanState.Cluster);
 check("Heating alert reads closed with no alert", !!(await until(async () => alertState && (await alertState.getStateValueAttribute(true)) === true, 20_000)), alertDev ? "" : "controller didn't see the device");
@@ -325,7 +339,7 @@ bridge.stdin.write(JSON.stringify({ alert: { enabled: true, on: true } }) + "\n"
 check("an alert opens the Heating alert", !!(await until(async () => (await alertState?.getStateValueAttribute(true)) === false, 20_000)));
 // Options: alert texts as device names, and the 24 hours' heating as a temperature.
 bridge.stdin.write(JSON.stringify({ alert: { enabled: true, on: true, texts: [{ id: "a1", text: "Lounge back to 16°" }], hours: 13.3 } }) + "\n");
-check("alert text and hours devices are added", !!(await until(() => statuses.findLast(s => s.devices === 8), 20_000)));
+check("alert text and hours devices are added", !!(await until(() => statuses.findLast(s => s.devices === DEVICES + 3), 20_000)));
 check("an alert text device is named with the alert", !!(await until(() => byName("Lounge back to 16°"), 60_000)));
 check("the bridge asks controllers to subscribe again after adding devices", !!(await until(() => bridgeLog.includes("controller session(s) to subscribe again"), 10_000)));
 const hoursDev = await until(() => byName("Heating hours (last 24h)"), 60_000);
@@ -341,14 +355,25 @@ bridge.stdin.write(JSON.stringify({ alert: { enabled: false, on: true, texts: [{
 check("the Heating alert can be hidden while alert texts show", !!(await until(async () => !(await byName("Heating alert")) && (await byName("Heating over 12h in 24h")), 30_000)));
 check("the hours sensor follows", !!(await until(async () => (await hoursTemp?.getMeasuredValueAttribute(true)) === 1400, 20_000)));
 bridge.stdin.write(JSON.stringify({ alert: { enabled: false, on: false, texts: [], hours: 14 } }) + "\n");
-check("the hours sensor stays with the guard off", !!(await until(() => statuses.findLast(s => s.devices === 6), 20_000)));
+check("the hours sensor stays with the guard off", !!(await until(() => statuses.findLast(s => s.devices === DEVICES + 1), 20_000)));
 bridge.stdin.write(JSON.stringify({ alert: { enabled: false, on: false } }) + "\n");
-check("turning the waste guard off removes the Heating alert", !!(await until(() => statuses.findLast(s => s.devices === 5), 20_000)));
+check("turning the waste guard off removes the Heating alert", !!(await until(() => statuses.findLast(s => s.devices === DEVICES), 20_000)));
 
 // Changes on the hub side reach the controller (held values settle after 20 s).
 domain.Room[0].CalculatedTemperature = 230;
 const seen = await until(async () => (await tUpper.getLocalTemperatureAttribute(true)) === 2300, 40_000);
 check("temperature change on the hub reaches the controller", !!seen);
+domain.RoomStat[0].MeasuredHumidity = 64;
+check("humidity change on the hub reaches the controller", !!(await until(async () => (await humidity()) === 6400, 30_000)), `${await humidity()}`);
+domain.HeatingChannel[0].HeatingRelayState = "On";
+check("a heating relay turning on opens Boiler on", !!(await until(async () => (await boilerClosed()) === false, 30_000)));
+domain.HeatingChannel[0].HeatingRelayState = "Off";
+check("and it closes again when the relay turns off", !!(await until(async () => (await boilerClosed()) === true, 30_000)));
+Object.assign(domain.Room[1], { PercentageDemand: 0, ControlOutputState: "Off" });
+check(
+    "a room that stops drawing heat goes idle",
+    !!(await until(async () => (await tGround.getThermostatRunningStateAttribute(true))?.heat === false, 30_000)),
+);
 
 // A room first seen after the bridge is online (the hub was unreachable at startup, or the room is new) shows its
 // temperature too: matter.js only links a measured temperature to thermostats present when the node goes online.
@@ -360,7 +385,7 @@ check("a room added while online shows its temperature", !!(await until(async ()
 domain.Room[2].CalculatedTemperature = 181;
 check("and follows the hub's changes", !!(await until(async () => (await studyTemp()) === 1810, 30_000)), `${await studyTemp()}`);
 domain.Room.pop();
-check("the added room goes away again", !!(await until(() => statuses.findLast(s => s.devices === 5), 30_000)));
+check("the added room goes away again", !!(await until(() => statuses.findLast(s => s.devices === DEVICES), 30_000)));
 
 // A restart (reboot, upgrade) must keep the pairing.
 let code = await stopBridge(bridge);
@@ -371,8 +396,8 @@ bridge = startBridge();
 bridge.stdin.write(JSON.stringify({ url: `http://127.0.0.1:${PORT}`, secret: SECRET }) + "\n");
 // This time the guard is on: its sensor must be there before the bridge goes online.
 bridge.stdin.write(JSON.stringify({ alert: { enabled: true, on: false } }) + "\n");
-const again = await until(() => statuses.slice(before).find(s => s.devices >= 5), 60_000);
-check("after a restart the Heating alert is there from the start", again?.devices === 6, `${again?.devices} devices`);
+const again = await until(() => statuses.slice(before).find(s => s.devices >= DEVICES), 60_000);
+check("after a restart the Heating alert is there from the start", again?.devices === DEVICES + 1, `${again?.devices} devices`);
 check("after a restart the bridge is still paired", again?.commissioned === true && again?.fabrics?.length === 1);
 domain.Room[1].CalculatedTemperature = 185;
 const reconnected = await until(async () => {

@@ -1,7 +1,8 @@
 // wiser-matter is the Matter bridge that wiser-dashboard runs alongside itself.
 // It shows each Wiser room as a thermostat and the hot water as a plug to any
-// Matter controller (Google Home, Apple Home, Alexa, SmartThings), and the
-// waste guard's alert as a contact sensor.
+// Matter controller (Google Home, Apple Home, Alexa, SmartThings), each room
+// thermostat's humidity as a humidity sensor, whether the boiler is on as a
+// contact sensor, and the waste guard's alert as a contact sensor.
 //
 // It talks to the dashboard's hub-compatible API (/data/...) with the hub
 // secret, exactly as Home Assistant does. The dashboard sends its address and
@@ -14,6 +15,7 @@ import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/brid
 import { ThermostatServer } from "@matter/main/behaviors/thermostat";
 import { Thermostat } from "@matter/main/clusters/thermostat";
 import { ContactSensorDevice } from "@matter/main/devices/contact-sensor";
+import { HumiditySensorDevice } from "@matter/main/devices/humidity-sensor";
 import { OnOffPlugInUnitDevice, OnOffPlugInUnitRequirements } from "@matter/main/devices/on-off-plug-in-unit";
 import { TemperatureSensorDevice } from "@matter/main/devices/temperature-sensor";
 import { ThermostatDevice } from "@matter/main/devices/thermostat";
@@ -217,10 +219,13 @@ const RoomDevice = ThermostatDevice.with(BridgedDeviceBasicInformationServer, Th
 const HotWaterDevice = OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, CommandOnOffServer);
 const AlertDevice = ContactSensorDevice.with(BridgedDeviceBasicInformationServer);
 const HoursDevice = TemperatureSensorDevice.with(BridgedDeviceBasicInformationServer);
+const HumidityDevice = HumiditySensorDevice.with(BridgedDeviceBasicInformationServer);
 
 const rooms = new Map<number, Endpoint<typeof RoomDevice>>();
 const hotWater = new Map<number, Endpoint<typeof HotWaterDevice>>();
 const boosts = new Map<number, Endpoint<typeof HotWaterDevice>>(); // room id -> boost switch
+const humidities = new Map<number, Endpoint<typeof HumidityDevice>>(); // room id -> humidity sensor
+let boilerSensor: Endpoint<typeof AlertDevice> | undefined;
 let alertSensor: Endpoint<typeof AlertDevice> | undefined;
 const alertTexts = new Map<string, Endpoint<typeof AlertDevice>>(); // endpoint id -> a sensor named with an alert
 let hoursSensor: Endpoint<typeof HoursDevice> | undefined;
@@ -328,10 +333,18 @@ function addRoom(room: any) {
             minHeatSetpointLimit: MIN_SETPOINT,
             absMaxHeatSetpointLimit: MAX_SETPOINT,
             maxHeatSetpointLimit: MAX_SETPOINT,
+            // Given a value here, so the optional attribute exists: whether the room is drawing heat.
+            thermostatRunningState: { heat: drawingHeat(room) },
         },
     });
     rooms.set(room.id, ep);
     return ep;
+}
+
+// drawingHeat: the hub is heating this room (its valves are open or its relay is on).
+// (Matter's piHeatingDemand would carry the percentage, but the spec deprecates it and matter.js doesn't serve it.)
+function drawingHeat(room: any) {
+    return (typeof room.PercentageDemand === "number" && room.PercentageDemand > 0) || room.ControlOutputState === "On";
 }
 
 function watchRoom(roomId: number, ep: Endpoint<typeof RoomDevice>) {
@@ -455,7 +468,7 @@ let lastError = "";
 async function setReachable(value: boolean) {
     if (reachable === value) return;
     reachable = value;
-    for (const ep of [...rooms.values(), ...hotWater.values(), ...boosts.values(), ...guardDevices()]) {
+    for (const ep of [...rooms.values(), ...hotWater.values(), ...boosts.values(), ...sensorDevices(), ...guardDevices()]) {
         await ep.set({ bridgedDeviceBasicInformation: { reachable: value } });
     }
     log(value ? "hub reachable again" : "hub unreachable");
@@ -481,6 +494,93 @@ async function syncBoost(room: any) {
     const update: Record<string, any> = { bridgedDeviceBasicInformation: { nodeLabel: boostLabel(room) } };
     if (!held(`boost-${room.id}`)) update.onOff = { onOff: !!boosting(room) };
     await ep.set(update);
+}
+
+// sensorDevices are the read-only sensors drawn from the hub: humidity and Boiler on.
+function sensorDevices(): Endpoint<any>[] {
+    return [...humidities.values(), ...(boilerSensor ? [boilerSensor] : [])];
+}
+
+function humidityLabel(room: any) {
+    return label(`${room.Name ?? `Room ${room.id}`} humidity`);
+}
+
+// syncHumidity keeps a humidity sensor for each room whose room thermostat
+// reports humidity (the hub's percent; Matter's hundredths of a percent).
+async function syncHumidity(domain: any) {
+    const stats = new Map<number, any>((domain.RoomStat ?? []).map((s: any) => [s.id, s]));
+    const want = new Map<number, { room: any; value: number }>();
+    for (const room of domain.Room ?? []) {
+        const h = stats.get(room.RoomStatId)?.MeasuredHumidity;
+        if (typeof h === "number" && h >= 0 && h <= 100) want.set(room.id, { room, value: Math.round(h * 100) });
+    }
+    for (const [id, ep] of humidities) {
+        if (want.has(id)) continue;
+        humidities.delete(id);
+        await ep.delete();
+        nudgeControllersSoon();
+        log(`removed humidity sensor of room ${id}`);
+    }
+    for (const [id, { room, value }] of want) {
+        let ep = humidities.get(id);
+        if (!ep) {
+            const epId = `humidity-${id}`;
+            ep = new Endpoint(HumidityDevice, {
+                id: epId,
+                ...numberFor(epId),
+                bridgedDeviceBasicInformation: {
+                    nodeLabel: humidityLabel(room),
+                    productName: "Wiser room humidity",
+                    uniqueId: `${identity.serial}-${epId}`,
+                    reachable,
+                },
+                relativeHumidityMeasurement: { measuredValue: value, minMeasuredValue: 0, maxMeasuredValue: 10000 },
+            });
+            humidities.set(id, ep);
+            await addToBridge(ep);
+            log(`added ${humidityLabel(room)}`);
+            continue;
+        }
+        await ep.set({
+            relativeHumidityMeasurement: { measuredValue: value },
+            bridgedDeviceBasicInformation: { nodeLabel: humidityLabel(room) },
+        });
+    }
+}
+
+// syncBoiler keeps the "Boiler on" sensor while the hub has heating channels.
+// Like the Heating alert it reads "closed" (true) normally and "open" (false)
+// while active: here, while any channel's heating relay is on.
+async function syncBoiler(domain: any) {
+    const channels: any[] = domain.HeatingChannel ?? [];
+    if (!channels.length) {
+        if (boilerSensor) {
+            const ep = boilerSensor;
+            boilerSensor = undefined;
+            await ep.delete();
+            nudgeControllersSoon();
+            log("removed Boiler on");
+        }
+        return;
+    }
+    const closed = !channels.some(c => c.HeatingRelayState === "On");
+    if (!boilerSensor) {
+        boilerSensor = new Endpoint(AlertDevice, {
+            id: "boiler-on",
+            ...numberFor("boiler-on"),
+            bridgedDeviceBasicInformation: {
+                nodeLabel: "Boiler on",
+                productName: "Wiser heating relay",
+                uniqueId: `${identity.serial}-boiler-on`,
+                reachable,
+            },
+            booleanState: { stateValue: closed },
+        });
+        await addToBridge(boilerSensor);
+        log("added Boiler on");
+    } else if (boilerSensor.state.booleanState.stateValue !== closed) {
+        await boilerSensor.set({ booleanState: { stateValue: closed } });
+    }
 }
 
 // syncAlert adds, updates or removes the Heating alert sensor. A contact
@@ -656,7 +756,7 @@ async function sync() {
         }
         await syncBoost(room);
         if (held(`room-${room.id}`)) continue;
-        const update: Record<string, number> = {};
+        const update: Record<string, unknown> = { thermostatRunningState: { heat: drawingHeat(room) } };
         // Written straight to localTemperature: matter.js links externalMeasuredIndoorTemperature to it only for
         // thermostats present when the node goes online, so a room first seen later (hub unreachable at startup,
         // or a new room) showed no temperature.
@@ -687,6 +787,8 @@ async function sync() {
             log(`removed room ${id}`);
         }
     }
+    await syncHumidity(domain);
+    await syncBoiler(domain);
 
     for (const hw of domain.HotWater ?? []) {
         let ep = hotWater.get(hw.id);
@@ -735,7 +837,7 @@ function status() {
         qrCode: codes.qrPairingCode,
         qrRows: qrRows(codes.qrPairingCode),
         fabrics,
-        devices: rooms.size + hotWater.size + boosts.size + guardDevices().length,
+        devices: rooms.size + hotWater.size + boosts.size + sensorDevices().length + guardDevices().length,
         hubReachable: reachable && lastGood > 0,
         error: lastError,
     });
@@ -798,7 +900,7 @@ setInterval(async () => {
     // Pairing changes are also caught here: after the last controller removes
     // the bridge, matter.js resets the node without the lifecycle events.
     const fabrics = server.state.operationalCredentials.fabrics?.length ?? 0;
-    const now = JSON.stringify([reachable, lastGood > 0, lastError, rooms.size, hotWater.size, boosts.size, guardDevices().length, fabrics]);
+    const now = JSON.stringify([reachable, lastGood > 0, lastError, rooms.size, hotWater.size, boosts.size, sensorDevices().length, guardDevices().length, fabrics]);
     if (now !== lastStatus) {
         lastStatus = now;
         status();
