@@ -19,6 +19,12 @@ import (
 	"time"
 )
 
+// requestGap is the least time between two requests reaching the hub, so it
+// never gets a burst. hubMinGap is what new hubs use; tests shorten it.
+const requestGap = 250 * time.Millisecond
+
+var hubMinGap = requestGap
+
 // The Wiser hub accepts one TCP connection at a time and makes the next
 // connect wait ~5s, so every request goes through a single worker.
 // Writes (user commands) jump ahead of background polling.
@@ -49,13 +55,20 @@ type Hub struct {
 	low    chan *job
 	queued atomic.Int32
 	busy   atomic.Bool
+
+	guard    hubGuard
+	now      func() time.Time // the clock; tests move it by hand
+	minGap   time.Duration    // between two requests reaching the hub
+	lastSent time.Time        // when the last one went; only the worker touches it
 }
 
 func NewHub() *Hub {
 	h := &Hub{
-		trust: &hubTrust{},
-		high:  make(chan *job, 64),
-		low:   make(chan *job, 64),
+		trust:  &hubTrust{},
+		high:   make(chan *job, 64),
+		low:    make(chan *job, 64),
+		now:    time.Now,
+		minGap: hubMinGap,
 	}
 	h.client = newHubClient(20*time.Second, h.trust, trustPinned)
 	go h.worker()
@@ -66,7 +79,14 @@ func (h *Hub) SetTarget(ip, secret string) {
 	h.mu.Lock()
 	h.ip, h.secret = ip, secret
 	h.mu.Unlock()
+	h.guard.reset()
 	h.gen.Add(1)
+}
+
+// TryNow ends a pause: the hub has just answered with this address and secret
+// (the hub connection dialog checked them), so requests may go again.
+func (h *Hub) TryNow() {
+	h.guard.reset()
 }
 
 func (h *Hub) Target() (ip, secret string) {
@@ -125,8 +145,17 @@ func (h *Hub) exec(j *job) result {
 	if ip == "" {
 		return result{Err: errors.New("hub IP not configured")}
 	}
+	if err := h.guard.check(h.now()); err != nil {
+		return result{Err: err}
+	}
+	// Never two requests in a burst, whoever asks.
+	if wait := h.minGap - time.Since(h.lastSent); wait > 0 {
+		time.Sleep(wait)
+	}
+	h.lastSent = time.Now()
 	start := time.Now()
 	status, body, err := h.client.request(ip, secret, j.method, j.path, j.body)
+	h.guard.record(h.now(), status)
 	return result{Status: status, Body: body, Err: err, Dur: time.Since(start)}
 }
 

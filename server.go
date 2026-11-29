@@ -398,6 +398,7 @@ func (s *Server) apply(ip, secret string) error {
 	if cur, curSecret := s.hub.Target(); cur != ip || curSecret != secret {
 		s.hub.SetTarget(ip, secret)
 	}
+	s.hub.TryNow()
 	if err := s.save(ip, secret); err != nil {
 		return err
 	}
