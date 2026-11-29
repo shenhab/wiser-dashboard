@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"sync"
 	"time"
 )
@@ -48,18 +49,29 @@ func (g *hubGuard) check(now time.Time) error {
 }
 
 // record learns from how a request went: status 0 means no answer at all. An
-// answer cut off part-way still has its status: the hub did answer.
-func (g *hubGuard) record(now time.Time, status int) {
+// answer cut off part-way still has its status: the hub did answer. Starting
+// to pause, and the hub answering again, are logged once each.
+func (g *hubGuard) record(now time.Time, status int, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	refused := status == 401
 	silent := status == 0 || status >= 500
 	if !refused && !silent {
+		if g.strikes > 0 {
+			log.Printf("the hub is answering again")
+		}
 		g.strikes = 0
 		return
 	}
-	if refused != g.refused {
+	if refused != g.refused || g.strikes == 0 {
 		g.strikes = 0 // a different trouble: its own pauses, from the start
+		why := fmt.Sprintf("the hub isn't answering (HTTP %d)", status)
+		if refused {
+			why = "the hub refused the secret"
+		} else if err != nil {
+			why = "the hub isn't answering (" + err.Error() + ")"
+		}
+		log.Printf("%s: pausing requests to it, longer after each failed try", why)
 	}
 	pauses := silentPauses
 	if refused {

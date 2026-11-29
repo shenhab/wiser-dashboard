@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -373,5 +375,44 @@ func TestStateSaysTheHubIsPaused(t *testing.T) {
 	p, _ := state()["hubPause"].(map[string]any)
 	if p == nil || p["refused"] != true || p["until"] != clock.Now().Add(time.Minute).Format(time.RFC3339) {
 		t.Errorf("after a refusal: hubPause %v, want refused until %s", p, clock.Now().Add(time.Minute).Format(time.RFC3339))
+	}
+}
+
+// TestPausesAreLoggedOnce: the log says when and why requests pause, and when
+// the hub answers again, once each, not for every request turned away.
+func TestPausesAreLoggedOnce(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	h := &lockedHub{locked: true}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	clock := newFakeClock()
+	hub := NewHub()
+	hub.now = clock.Now
+	hub.SetTarget(hostPort(srv.URL), "hub-secret")
+
+	for i := 0; i < 3; i++ {
+		get(hub, "/data/domain/Room")
+		clock.Advance(10 * time.Second)
+	}
+	clock.Advance(time.Minute)
+	get(hub, "/data/domain/Room") // refused again: the pause grows, still one trouble
+	h.set(false)
+	clock.Advance(2 * time.Minute)
+	get(hub, "/data/domain/Room")
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	var refused, again int
+	for _, l := range lines {
+		if strings.Contains(l, "refused the secret") {
+			refused++
+		}
+		if strings.Contains(l, "answering again") {
+			again++
+		}
+	}
+	if refused != 1 || again != 1 {
+		t.Errorf("logged %d refusal and %d recovery lines, want one each:\n%s", refused, again, buf.String())
 	}
 }

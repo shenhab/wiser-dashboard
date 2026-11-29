@@ -97,6 +97,11 @@ func (p *Poller) Run(ctx context.Context) {
 			p.wait(ctx, 2*time.Second)
 			continue
 		}
+		if p.hub.Paused() != nil {
+			// Nothing would reach the hub: keep every read's turn for after.
+			p.wait(ctx, p.tick)
+			continue
+		}
 		p.drainKicks(ctx)
 		if name := p.next(p.hub.now()); name != "" {
 			p.read(ctx, name)
@@ -189,7 +194,7 @@ func (p *Poller) read(ctx context.Context, name string) {
 		p.readDomain(ctx)
 		return
 	}
-	p.fetch(ctx, name)
+	status := p.fetch(ctx, name)
 	if slices.Contains(fastSections, name) {
 		p.due[name] = now.Add(sectionEvery)
 		return
@@ -200,8 +205,8 @@ func (p *Poller) read(ctx context.Context, name string) {
 	}
 	order, everyOf := p.inTurn(p.sectionByOne(now))
 	every := everyOf[name]
-	if !p.store.has(name) {
-		every = missingEvery // this hub hasn't got it (or it failed): not again soon
+	if status == 404 && !p.store.has(name) {
+		every = missingEvery // this hub hasn't got it: not again soon
 	}
 	p.due[name] = now.Add(every)
 	p.outsideAt = now.Add(outsideGap)
@@ -280,8 +285,8 @@ func (p *Poller) handleKick(ctx context.Context, section string) {
 	p.fetch(ctx, section)
 }
 
-// fetch reads one section on its own.
-func (p *Poller) fetch(ctx context.Context, name string) {
+// fetch reads one section on its own, and says the hub's status (0: none).
+func (p *Poller) fetch(ctx context.Context, name string) int {
 	r := p.hub.Do(ctx, "GET", sectionPath(name), nil, false)
 	switch {
 	case r.Err != nil:
@@ -295,4 +300,5 @@ func (p *Poller) fetch(ctx context.Context, name string) {
 	default:
 		p.store.set(name, r.Body, r.Dur)
 	}
+	return r.Status
 }

@@ -212,7 +212,7 @@ func (h *Hub) exec(j *job) result {
 	}
 	start := time.Now()
 	status, body, err := h.client.request(ip, secret, j.method, j.path, j.body)
-	h.guard.record(h.now(), status)
+	h.guard.record(h.now(), status, err)
 	return result{Status: status, Body: body, Err: err, Dur: time.Since(start)}
 }
 

@@ -384,3 +384,23 @@ func TestHubWithoutTheWholeReadIsReadSectionBySection(t *testing.T) {
 		t.Error("not remembered as a hub without the whole read")
 	}
 }
+
+// TestReadMeetingAPauseKeepsItsTurn: a hub that fails once leaves nothing
+// unread for a day; only a hub that says it hasn't got something (404) does.
+func TestReadMeetingAPauseKeepsItsTurn(t *testing.T) {
+	h := newDomainHub()
+	var once sync.Once
+	flaky := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		failed := false
+		if r.URL.Path == "/data/domain/" {
+			once.Do(func() { failed = true })
+		}
+		if failed {
+			w.WriteHeader(http.StatusServiceUnavailable) // the guard pauses for 5 s
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+	_, store, clock := polling(t, flaky)
+	advanceUntil(t, clock, time.Second, func() bool { return store.has("schedules") && store.has("network") })
+}
