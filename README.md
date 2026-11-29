@@ -36,7 +36,7 @@ dashboard, Home Assistant, Google Home and AI assistants, so none of them has to
 | 🚨 **Alerts** | Hub offline, low batteries, weak signal, cold rooms, open windows, hub restarts, Wi-Fi trouble, wrong clock, and more, with phone notifications through Home Assistant. |
 | 🩺 **Hub health** | The hub's Wi-Fi signal, retransmissions, drops and restarts, logged over time, so you can see when the problem is the network, not the heating. |
 | 🔌 **Home Assistant, made reliable** | A drop-in, hub-compatible API that answers Home Assistant from the cache instantly, even when the hub's Wi-Fi is poor. |
-| 🗣️ **Google Home, Apple Home, Alexa** | A built-in **Matter bridge**: rooms appear as thermostats, hot water and per-room **heating boost** switches as switches. Voice control, routines, Gemini, and control away from home, without Home Assistant. |
+| 🗣️ **Google Home, Apple Home, Alexa** | A built-in **Matter bridge**: rooms appear as thermostats (with humidity sensors), hot water and per-room **heating boost** switches as switches, and whether the boiler is on as a sensor. Voice control, routines, Gemini, and control away from home, without Home Assistant. |
 | 🤖 **Talk to your heating** | A built-in **MCP server** (beta), so Claude and other AI assistants can answer *"why was upstairs cold this morning?"* or *"boost the ground floor for an hour"*. |
 | 📦 **One file, everywhere** | Windows, macOS, Linux and Raspberry Pi, installed with one command. No dependencies. Hardened Linux service and a firewall helper. |
 | 🔄 **Keeps itself up to date** | Shows its version and new releases; update with one click, or opt in to automatic updates. Every update is **signature-verified**. |
@@ -142,7 +142,9 @@ A built-in Matter bridge puts your heating into the smart-home apps directly, **
 
 | In your app | What it does |
 |---|---|
-| **Each room**, as a thermostat | Temperature, target and heat/off. A new target holds until the schedule's next change. |
+| **Each room**, as a thermostat | Temperature, target and heat/off, and whether the room is heating right now or idle. A new target holds until the schedule's next change. |
+| **"<Room> humidity"**, as a humidity sensor per room with a Wiser room thermostat | The humidity the room thermostat measures. |
+| **Boiler on**, as a contact sensor | Opens while any heating channel's relay is on, so the boiler is being asked for heat; closed otherwise. For routines and notifications. |
 | **Hot water**, as a switch | On boosts it for 30 minutes; off turns it off until the schedule's next change. Shows whether it's actually heating. |
 | **Heating alert**, as a contact sensor (while the waste guard is on) | Opens while one of the waste guard's alerts is active, so Apple Home can notify you and Google Home or Alexa routines can start on it. Optionally, up to three more sensors named with the alerts themselves (*Lounge back to 16°*), there while each is active. |
 | **Heating hours (last 24h)**, as a temperature sensor (option) | The last 24 hours' heating time as degrees: 13.5° is 13.5 hours. |

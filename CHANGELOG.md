@@ -9,6 +9,9 @@ new version's heading.
 ## Unreleased
 
 ### Added
+- **Matter**: each room's thermostat shows whether the room is heating right now or idle; each room with a Wiser
+  room thermostat gets a **"<Room> humidity"** sensor; and a **Boiler on** contact sensor opens while any heating
+  channel's relay is on, for routines and notifications.
 - **What second-generation hubs add.** Once a hub says it is of hardware generation 2, the dashboard reads the rest
   of what it serves, and Home Assistant gets it through the dashboard's `/data/` API like everything else: its 23
   other collections (automations, sensors, button panels, EV chargers, heat pumps, smoke alarms, lights, shutters,
@@ -29,6 +32,8 @@ new version's heading.
   Devices page instead of shown by their hub code.
 
 ### Fixed
+- **Matter**: rooms the bridge first saw after it was online (the hub unreachable at startup, or a new room) showed
+  only their target in Google Home, Apple Home and Alexa, never their temperature.
 - The page no longer rebuilds from scratch whenever the hub's data refreshes, which happens several times a minute.
   Only what changed is updated: a section you opened stays open, what you type keeps its place and its text (the
   hub's secret in the hub connection dialog included), and a tap made as the data refreshes isn't lost.
