@@ -183,7 +183,11 @@ check("bridge reports it is paired", !!paired, paired && `fabric "${paired.fabri
 async function byName(name) {
     for (const d of node.getDevices().flatMap(d => [d, ...d.getChildEndpoints()])) {
         const info = d.getClusterClient(BridgedDeviceBasicInformation.Cluster);
-        if (info && (await info.getNodeLabelAttribute()) === name) return d;
+        // While the controller rebuilds its view after subscribing again, an endpoint can still be initializing and
+        // reading it throws: skip it, the caller's until() asks again.
+        try {
+            if (info && (await info.getNodeLabelAttribute()) === name) return d;
+        } catch {}
     }
 }
 const upper = await byName("Upper Floor");
