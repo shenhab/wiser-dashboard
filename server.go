@@ -290,6 +290,9 @@ func (s *Server) handleChannelName(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	ip, secret := s.hub.Target()
+	// How the hub is reached, and whether its certificate is trusted: the
+	// About card says so.
+	base, _ := s.hub.trust.base(ip)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	writeJSON(w, 200, map[string]any{
@@ -298,6 +301,8 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		"candidates":  s.candidates,
 		"discovering": s.discovering,
 		"configPath":  s.configPath,
+		"https":       strings.HasPrefix(base, "https://"),
+		"certTrusted": s.hub.trust.pinned() != "",
 	})
 }
 
