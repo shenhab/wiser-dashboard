@@ -322,7 +322,10 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # A tag skips the tests (the pull request ran them), and a plain "if" adds
+    # success(), which is false when any job further up was skipped, even with
+    # build itself green: so the conditions are spelt out, as for build.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
