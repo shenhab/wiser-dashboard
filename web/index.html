@@ -430,7 +430,7 @@ async function poll(force) {
   settlePending();
   renderStatus();
   if (!S.state.configured && !S.setupOpen) openSetup();
-  const sig = JSON.stringify([S.state.sections, S.state.channelNames, S.state.extras, S.state.alerts, S.state.settings, S.state.matter, S.state.update, S.state.guard]);
+  const sig = JSON.stringify([S.state.hubPause, S.state.sections, S.state.channelNames, S.state.alerts, S.state.settings, S.state.matter, S.state.update, S.state.guard]);
   if (S.tab === "advanced" && S.adv === "guard" && Date.now() - (S.guardAt || 0) > 15000) loadGuard();
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest(".modal");
   if (force || (sig !== S.lastSig && !typing && !S.edit)) { S.lastSig = sig; render(); }
@@ -460,12 +460,18 @@ function renderStatus() {
   const restored = st.sections?.Room?.restored;
   // Nothing read and something wrong: say so, rather than "Connecting…" for good.
   const failing = st.configured && !fresh && !restored && errs > 0;
-  const dot = !st.configured || failing ? "err" : errs || restored ? "busy" : fresh ? "ok" : "busy";
+  // The dashboard has stopped asking the hub for a while: it refused the
+  // secret (asking on would lock it), or it isn't answering.
+  const pause = st.configured && st.hubPause;
+  const next = pause && new Date(pause.until).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const dot = !st.configured || failing || pause ? "err" : errs || restored ? "busy" : fresh ? "ok" : "busy";
   const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   morph($("#status"), `
     ${st.queue > 0 ? `<span class="chip warn"><span class="spin"></span>${st.queue} sending</span>` : ""}
     <span class="dot ${dot}" title="${esc(st.hubIP || "")}"></span>
-    <span class="txt" ${restored ? `title="The dashboard restarted; this is what it last knew. Controls still work."` : ""}>${!st.configured ? "Not connected" : restored ? `Showing saved data (${ago(st.sections.Room.fetched)}) · waiting for the hub` : fresh ? "Updated " + ago(fresh) : failing ? "Can't read the hub" : "Connecting…"}</span>
+    ${pause ? `<span class="txt" title="${pause.refused ? "The dashboard stops asking for a while, as a hub asked on with a wrong secret locks everyone out. Saving the right secret tries again at once." : "The hub didn't answer; the dashboard waits a little longer between tries."}">${pause.refused ? "The hub refused the secret" : "The hub isn't answering"} · next try ${esc(next)}</span>
+    ${pause.refused ? `<button class="chip heat" style="border:0;cursor:pointer" onclick="openSetup()">Hub connection</button>` : ""}` :
+    `<span class="txt" ${restored ? `title="The dashboard restarted; this is what it last knew. Controls still work."` : ""}>${!st.configured ? "Not connected" : restored ? `Showing saved data (${ago(st.sections.Room.fetched)}) · waiting for the hub` : fresh ? "Updated " + ago(fresh) : failing ? "Can't read the hub" : "Connecting…"}</span>`}
     ${st.update?.busy && st.update.busy !== "checking" ? `<span class="chip warn"><span class="spin"></span>Updating…</span>` : st.update?.available ? `<button class="chip heat" style="border:0;cursor:pointer" onclick="go('advanced','system')" title="Version ${esc(st.update.latest)} is available">Update available</button>` : ""}
     <span class="txt faint xs ver" title="Wiser Dashboard version">${esc(st.version || "")}</span>
     <button class="icon-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()">${theme === "dark" ? ICON.sun : ICON.moon}</button>`);

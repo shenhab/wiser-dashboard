@@ -19,6 +19,19 @@ import (
 	"time"
 )
 
+// requestGap is the least time between two requests reaching the hub, so it
+// never gets a burst. hubMinGap is what new hubs use; tests shorten it.
+const requestGap = 250 * time.Millisecond
+
+var hubMinGap = requestGap
+
+// Background reads keep to a budget per window, whatever asks for them: a
+// safety net under the poller's timetable. Commands don't count and never wait.
+const (
+	readBudget = 20
+	readWindow = time.Minute
+)
+
 // The Wiser hub accepts one TCP connection at a time and makes the next
 // connect wait ~5s, so every request goes through a single worker.
 // Writes (user commands) jump ahead of background polling.
@@ -34,6 +47,7 @@ type job struct {
 	method string
 	path   string
 	body   []byte
+	high   bool // a command: never held back by the budget
 	done   chan result
 }
 
@@ -49,13 +63,25 @@ type Hub struct {
 	low    chan *job
 	queued atomic.Int32
 	busy   atomic.Bool
+
+	guard    hubGuard
+	now      func() time.Time // the clock; tests move it by hand
+	minGap   time.Duration    // between two requests reaching the hub
+	lastSent time.Time        // when the last one went; only the worker touches it
+	budget   int              // background reads per window
+	window   time.Duration
+	reads    []time.Time // background reads sent in the last window; the worker's
 }
 
 func NewHub() *Hub {
 	h := &Hub{
-		trust: &hubTrust{},
-		high:  make(chan *job, 64),
-		low:   make(chan *job, 64),
+		trust:  &hubTrust{},
+		high:   make(chan *job, 64),
+		low:    make(chan *job, 64),
+		now:    time.Now,
+		minGap: hubMinGap,
+		budget: readBudget,
+		window: readWindow,
 	}
 	h.client = newHubClient(20*time.Second, h.trust, trustPinned)
 	go h.worker()
@@ -66,7 +92,23 @@ func (h *Hub) SetTarget(ip, secret string) {
 	h.mu.Lock()
 	h.ip, h.secret = ip, secret
 	h.mu.Unlock()
+	h.guard.reset()
 	h.gen.Add(1)
+}
+
+// Paused is the pause requests are in, if any: for the page to say so.
+func (h *Hub) Paused() *PausedError {
+	var p *PausedError
+	if errors.As(h.guard.check(h.now()), &p) {
+		return p
+	}
+	return nil
+}
+
+// TryNow ends a pause: the hub has just answered with this address and secret
+// (the hub connection dialog checked them), so requests may go again.
+func (h *Hub) TryNow() {
+	h.guard.reset()
 }
 
 func (h *Hub) Target() (ip, secret string) {
@@ -82,7 +124,7 @@ func (h *Hub) Ready() bool {
 
 // Do queues a request and waits for it. high=true for user commands.
 func (h *Hub) Do(ctx context.Context, method, path string, body []byte, high bool) result {
-	j := &job{method: method, path: path, body: body, done: make(chan result, 1)}
+	j := &job{method: method, path: path, body: body, high: high, done: make(chan result, 1)}
 	ch := h.low
 	if high {
 		ch = h.high
@@ -103,14 +145,34 @@ func (h *Hub) Do(ctx context.Context, method, path string, body []byte, high boo
 }
 
 func (h *Hub) worker() {
+	var held *job // a background read waiting for the budget
 	for {
 		var j *job
-		select {
-		case j = <-h.high:
+		switch {
+		case held != nil:
+			// Commands go ahead while the read waits its turn; the budget is
+			// looked at again now and then (it's on the hub's clock).
+			if h.budgetWait() <= 0 {
+				j, held = held, nil
+				break
+			}
+			select {
+			case j = <-h.high:
+			case <-time.After(min(h.budgetWait(), 50*time.Millisecond)):
+				continue
+			}
 		default:
 			select {
 			case j = <-h.high:
-			case j = <-h.low:
+			default:
+				select {
+				case j = <-h.high:
+				case j = <-h.low:
+				}
+			}
+			if !j.high && h.budgetWait() > 0 {
+				held = j
+				continue
 			}
 		}
 		h.busy.Store(true)
@@ -120,13 +182,37 @@ func (h *Hub) worker() {
 	}
 }
 
+// budgetWait is how long until another background read fits the budget.
+func (h *Hub) budgetWait() time.Duration {
+	cut := h.now().Add(-h.window)
+	for len(h.reads) > 0 && !h.reads[0].After(cut) {
+		h.reads = h.reads[1:]
+	}
+	if len(h.reads) < h.budget {
+		return 0
+	}
+	return h.reads[0].Sub(cut)
+}
+
 func (h *Hub) exec(j *job) result {
 	ip, secret := h.Target()
 	if ip == "" {
 		return result{Err: errors.New("hub IP not configured")}
 	}
+	if err := h.guard.check(h.now()); err != nil {
+		return result{Err: err}
+	}
+	// Never two requests in a burst, whoever asks.
+	if wait := h.minGap - time.Since(h.lastSent); wait > 0 {
+		time.Sleep(wait)
+	}
+	h.lastSent = time.Now()
+	if !j.high {
+		h.reads = append(h.reads, h.now())
+	}
 	start := time.Now()
 	status, body, err := h.client.request(ip, secret, j.method, j.path, j.body)
+	h.guard.record(h.now(), status, err)
 	return result{Status: status, Body: body, Err: err, Dur: time.Since(start)}
 }
 

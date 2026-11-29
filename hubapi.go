@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -94,6 +96,14 @@ func (s *Server) serveHubAPI(w http.ResponseWriter, r *http.Request) {
 		ctx = withSource(ctx, "matter")
 	}
 	res := s.forward(ctx, r.Method, path, body)
+	var paused *PausedError
+	if errors.As(res.Err, &paused) {
+		// Nothing reached the hub: say when it will be tried again.
+		wait := max(time.Second, paused.Until.Sub(s.hub.now()))
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"Error": res.Err.Error()})
+		return
+	}
 	if res.Err != nil && res.Status == 0 {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"Error": "hub: " + res.Err.Error()})
 		return

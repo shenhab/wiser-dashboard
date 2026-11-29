@@ -130,11 +130,16 @@ func main() {
 	var saver sync.WaitGroup
 	saver.Add(1)
 	go func() { defer saver.Done(); store.RunSaver(ctx, dataPath, hub) }()
-	go poller.Run(ctx)
 	go history.Run(ctx, store)
 	go health.Run(ctx, store, hub)
 	go srv.guard.Run(ctx)
-	go bootstrap(ctx, srv, cfg, !*noDiscover)
+	// The poller starts once the hub has been checked: that check trusts an
+	// https hub's certificate the first time, and the two don't reach the hub
+	// at the same moment.
+	go func() {
+		bootstrap(ctx, srv, cfg, !*noDiscover)
+		poller.Run(ctx)
+	}()
 	go srv.updater.Run(ctx)
 	var bg sync.WaitGroup
 	if srv.matter != nil {

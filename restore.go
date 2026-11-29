@@ -18,6 +18,9 @@ type savedData struct {
 	HubIP    string           `json:"hubIP"`
 	Saved    time.Time        `json:"saved"`
 	Sections map[string]Entry `json:"sections"`
+	// When the hub last cut the whole read of the domain off, so a restart
+	// doesn't ask for it again at once.
+	CutOff *time.Time `json:"wholeDomainCutOff,omitempty"`
 }
 
 // startedAt is when this run of the dashboard started.
@@ -39,6 +42,9 @@ func (s *Store) Load(path, hubIP string) int {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.cutOff.IsZero() && d.CutOff != nil {
+		s.cutOff = *d.CutOff
+	}
 	n := 0
 	for name, e := range d.Sections {
 		if e.Data == nil || s.entries[name] != nil {
@@ -59,6 +65,9 @@ func (s *Store) Save(path, hubIP string) error {
 		return nil
 	}
 	d := savedData{HubIP: hubIP, Saved: time.Now(), Sections: map[string]Entry{}}
+	if at := s.CutOff(); !at.IsZero() {
+		d.CutOff = &at
+	}
 	for name, e := range s.Snapshot() {
 		if e.Data != nil {
 			e.Error = ""

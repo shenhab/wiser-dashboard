@@ -6,6 +6,23 @@ What changed in each release of Wiser Dashboard. The newest is at the top. Versi
 Every pull request that changes what users see adds a line under **Unreleased**; releasing moves those lines under the
 new version's heading.
 
+## Unreleased
+
+### Fixed
+- **The dashboard no longer gets the hub to lock everyone out.** Asked on with a secret it refuses, a hub stops
+  accepting any secret, the right one included, for a while; the dashboard kept asking every second, so a changed
+  secret on one install left every install, Home Assistant and Google Home without the hub. After a refusal it now
+  stops asking, tries once after 1, 2, 5, 10 and then every 15 minutes, and says so at the top of the page with a
+  way to the hub connection, where saving the secret tries again at once. Changes sent meanwhile get an answer at
+  once (503, with when to try again) instead of reaching the hub. A hub that doesn't answer is tried less often too.
+
+### Changed
+- **About 5 requests a minute to the hub instead of about 150.** Rooms, temperatures, relays, hot water, devices
+  and the rest of `/data/domain/` come from one request every 15 s (temperatures may now be up to 15 s old;
+  changes still show at once); schedules, network, weather and the like are read on their own timetable, one at a
+  time. Requests are at least 250 ms apart and background reads keep to 20 a minute. A hub that cuts the whole
+  read off is read a collection at a time instead, as before (tried on the mock hub only: no such hub was at hand).
+
 ## 1.8.0 (2026-11-29)
 
 ### Added

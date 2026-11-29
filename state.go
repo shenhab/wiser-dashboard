@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +22,21 @@ type Entry struct {
 type Store struct {
 	mu      sync.RWMutex
 	entries map[string]*Entry
+	cutOff  time.Time // when the hub last cut the whole read of /data/domain/ off
+}
+
+// CutOff is when the hub last cut the whole read of the domain off (zero: it
+// hasn't, or it has served it whole since).
+func (s *Store) CutOff() time.Time {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cutOff
+}
+
+func (s *Store) setCutOff(at time.Time) {
+	s.mu.Lock()
+	s.cutOff = at
+	s.mu.Unlock()
 }
 
 func NewStore() *Store { return &Store{entries: map[string]*Entry{}} }
@@ -41,6 +54,7 @@ func (s *Store) Snapshot() map[string]Entry {
 func (s *Store) Clear() {
 	s.mu.Lock()
 	s.entries = map[string]*Entry{}
+	s.cutOff = time.Time{}
 	s.mu.Unlock()
 }
 
@@ -54,6 +68,13 @@ func (s *Store) has(name string) bool {
 func (s *Store) set(name string, data []byte, dur time.Duration) {
 	s.mu.Lock()
 	s.entries[name] = &Entry{Data: append(json.RawMessage(nil), data...), Fetched: time.Now(), Millis: dur.Milliseconds()}
+	s.mu.Unlock()
+}
+
+// drop forgets a section the hub no longer has.
+func (s *Store) drop(name string) {
+	s.mu.Lock()
+	delete(s.entries, name)
 	s.mu.Unlock()
 }
 
@@ -273,148 +294,4 @@ func hubGeneration(store *Store) int {
 		return 1
 	}
 	return sys.HardwareGeneration
-}
-
-// Poller rotates through the endpoints. With ~5s per request a fast cycle
-// (rooms, boiler, hot water) completes roughly every 20s.
-type Poller struct {
-	hub   *Hub
-	store *Store
-	kick  chan string
-
-	mu     sync.Mutex
-	extras []string
-}
-
-func NewPoller(h *Hub, s *Store) *Poller {
-	return &Poller{hub: h, store: s, kick: make(chan string, 32)}
-}
-
-// Refresh asks for a section to be fetched next (empty = full cycle).
-func (p *Poller) Refresh(section string) {
-	select {
-	case p.kick <- section:
-	default:
-	}
-}
-
-func (p *Poller) Extras() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.extras...)
-}
-
-func (p *Poller) Run(ctx context.Context) {
-	cycle := 0
-	gen := p.hub.gen.Load()
-	probed, probedV2 := false, false
-	for ctx.Err() == nil {
-		if g := p.hub.gen.Load(); g != gen {
-			gen, cycle, probed, probedV2 = g, 0, false, false
-			p.store.Clear()
-			p.mu.Lock()
-			p.extras = nil
-			p.mu.Unlock()
-		}
-		if !p.hub.Ready() {
-			p.wait(ctx, 2*time.Second)
-			continue
-		}
-		for _, name := range p.plan(cycle) {
-			if p.hub.gen.Load() != gen {
-				break
-			}
-			p.drainKicks(ctx)
-			p.fetch(ctx, name)
-		}
-		if !probed && p.hub.gen.Load() == gen {
-			probed = true
-			p.probe(ctx, extraCandidates)
-		}
-		// What the second generation adds is looked for once the hub has said
-		// it is one; until its System has arrived, it hasn't said.
-		if probed && !probedV2 && p.hub.gen.Load() == gen && p.store.has("System") {
-			probedV2 = true
-			if hubGeneration(p.store) >= 2 {
-				p.probe(ctx, v2Candidates)
-			}
-		}
-		cycle++
-		p.wait(ctx, time.Second)
-	}
-}
-
-func (p *Poller) plan(cycle int) []string {
-	names := append([]string(nil), fastSections...)
-	if cycle%3 == 0 {
-		names = append(names, mediumSections...)
-	}
-	if cycle%10 == 0 {
-		names = append(names, slowSections...)
-		names = append(names, p.Extras()...)
-	}
-	return names
-}
-
-func (p *Poller) wait(ctx context.Context, d time.Duration) {
-	select {
-	case <-ctx.Done():
-	case s := <-p.kick:
-		p.handleKick(ctx, s)
-	case <-time.After(d):
-	}
-}
-
-func (p *Poller) drainKicks(ctx context.Context) {
-	for {
-		select {
-		case s := <-p.kick:
-			p.handleKick(ctx, s)
-		default:
-			return
-		}
-	}
-}
-
-func (p *Poller) handleKick(ctx context.Context, section string) {
-	if section == "" {
-		for _, n := range p.plan(0) {
-			p.fetch(ctx, n)
-		}
-		return
-	}
-	p.fetch(ctx, section)
-}
-
-func (p *Poller) fetch(ctx context.Context, name string) {
-	r := p.hub.Do(ctx, "GET", sectionPath(name), nil, false)
-	switch {
-	case r.Err != nil:
-		p.store.setError(name, r.Err.Error())
-	case r.Status == http.StatusNotFound && !p.store.has(name):
-		// This hub has no such section (second-generation hubs have neither
-		// Schedule nor opentherm): nothing to show, and nothing wrong.
-	case r.Status != 200:
-		p.store.setError(name, "HTTP "+strconv.Itoa(r.Status)+": "+strings.TrimSpace(string(r.Body)))
-	case !json.Valid(r.Body):
-		p.store.setError(name, "incomplete response from hub")
-	default:
-		p.store.set(name, r.Body, r.Dur)
-	}
-}
-
-// probe asks the hub for sections it may or may not have, and keeps the ones
-// it answers for.
-func (p *Poller) probe(ctx context.Context, names []string) {
-	var found []string
-	for _, name := range names {
-		r := p.hub.Do(ctx, "GET", sectionPath(name), nil, false)
-		if r.Err == nil && r.Status == 200 && json.Valid(r.Body) {
-			found = append(found, name)
-			p.store.set(name, r.Body, r.Dur)
-		}
-	}
-	p.mu.Lock()
-	p.extras = append(p.extras, found...)
-	p.mu.Unlock()
 }

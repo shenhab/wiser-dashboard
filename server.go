@@ -134,16 +134,24 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"passwordSet":  s.password != "",
 		"lanURL":       s.lanURL(),
 		"settings":     map[string]any{"minRoomTemp": settings.MinRoomTemp, "off": settings.Off, "kinds": alertKinds},
+		"hubPause":     hubPause(s.hub.Paused()),
 		"queue":        s.hub.queued.Load(),
 		"busy":         s.hub.busy.Load(),
 		"sections":     s.store.Snapshot(),
-		"extras":       s.poller.Extras(),
 		"matter":       s.matter.State(),
 		"guard":        s.guard.State(),
 		"version":      version,
 		"update":       s.updater.State(),
 		"now":          time.Now(),
 	})
+}
+
+// hubPause is the pause requests to the hub are in, for the page: nil when none.
+func hubPause(p *PausedError) any {
+	if p == nil {
+		return nil
+	}
+	return map[string]any{"until": p.Until.Format(time.RFC3339), "refused": p.Refused}
 }
 
 // lanURL is the first network address other devices can reach the dashboard at.
@@ -398,6 +406,7 @@ func (s *Server) apply(ip, secret string) error {
 	if cur, curSecret := s.hub.Target(); cur != ip || curSecret != secret {
 		s.hub.SetTarget(ip, secret)
 	}
+	s.hub.TryNow()
 	if err := s.save(ip, secret); err != nil {
 		return err
 	}
