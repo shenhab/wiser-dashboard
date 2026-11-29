@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -140,74 +139,53 @@ func TestSetupReportsHowTheHubIsReached(t *testing.T) {
 	}
 }
 
-// TestFirstGenerationIsAskedForNothingNew: a first-generation hub is never
-// asked for the second generation's sections.
-func TestFirstGenerationIsAskedForNothingNew(t *testing.T) {
-	h := firstGeneration()
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	hub := NewHub()
-	hub.SetTarget(hostPort(srv.URL), "hub-secret")
-	p := NewPoller(hub, NewStore())
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); p.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+// v2Outside are the paths outside the domain only second-generation hubs have.
+func v2Outside() []string {
+	var out []string
+	for name := range outsideEveryV2 {
+		out = append(out, sectionPath(name))
+	}
+	return out
+}
 
-	// Probing is over once the last name has been asked for.
-	until(t, func() bool { return h.wasAsked(sectionPath(extraCandidates[len(extraCandidates)-1])) })
-	for _, n := range v2Candidates {
-		if h.wasAsked(sectionPath(n)) {
-			t.Errorf("a first-generation hub was asked for %s", n)
-		}
+// TestFirstGenerationIsAskedForNothingNew: in an hour of polling, a
+// first-generation hub is never asked for what only the second generation has.
+func TestFirstGenerationIsAskedForNothingNew(t *testing.T) {
+	h := newDomainHub()
+	h.domain["System"] = json.RawMessage(`{"ActiveSystemVersion":"3.18.3"}`)
+	h.outside["/data/opentherm/"] = `{"Enabled":false}`
+	_, store, clock := polling(t, h)
+	advanceUntil(t, clock, firstGap, func() bool { return store.has("opentherm") })
+	for i := 0; i < 120; i++ {
+		clock.Advance(30 * time.Second)
+		time.Sleep(5 * time.Millisecond)
 	}
-	for _, n := range p.Extras() {
-		for _, v2 := range v2Candidates {
-			if n == v2 {
-				t.Errorf("%s is kept as a section of a first-generation hub", n)
-			}
+	settled()
+	for _, path := range v2Outside() {
+		if n := h.asked(path); n != 0 {
+			t.Errorf("a first-generation hub was asked for %s", path)
 		}
-	}
-	if !h.wasAsked("/data/opentherm/") {
-		t.Error("the first generation's OpenTherm was not asked for")
 	}
 }
 
-// TestSecondGenerationIsAskedForEverything: once the hub has said it is of
-// the second generation, all it adds is asked for once and kept.
+// TestSecondGenerationIsAskedForEverything: what a second-generation hub keeps
+// outside the domain is read and kept; what it hasn't got shows as nothing.
 func TestSecondGenerationIsAskedForEverything(t *testing.T) {
-	h := secondGeneration()
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	hub := NewHub()
-	hub.SetTarget(hostPort(srv.URL), "hub-secret")
-	store := NewStore()
-	p := NewPoller(hub, store)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); p.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
-
-	until(t, func() bool { return h.wasAsked(sectionPath(v2Candidates[len(v2Candidates)-1])) })
-	kept := map[string]bool{}
-	for _, n := range p.Extras() {
-		kept[n] = true
+	h := newDomainHub()
+	for _, path := range v2Outside() {
+		h.outside[path] = `{"Enabled":true}`
 	}
-	for _, n := range v2Candidates {
-		if !h.wasAsked(sectionPath(n)) {
-			t.Errorf("not asked for %s (%s)", n, sectionPath(n))
+	_, store, clock := polling(t, h)
+	advanceUntil(t, clock, firstGap, func() bool {
+		for name := range outsideEveryV2 {
+			if !store.has(name) {
+				return false
+			}
 		}
-		if !kept[n] || !store.has(n) {
-			t.Errorf("%s answered, but isn't kept", n)
-		}
-	}
-	// The first generation's OpenTherm is 404 there, and shows as nothing.
-	time.Sleep(300 * time.Millisecond)
+		return true
+	})
 	if e, ok := store.Snapshot()["opentherm"]; ok {
 		t.Errorf("a section the hub doesn't have is shown: %+v", e)
-	}
-	if !store.has("openTherm") {
-		t.Error("the second generation's OpenTherm was not kept")
 	}
 }
 

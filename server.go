@@ -137,7 +137,6 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"queue":        s.hub.queued.Load(),
 		"busy":         s.hub.busy.Load(),
 		"sections":     s.store.Snapshot(),
-		"extras":       s.poller.Extras(),
 		"matter":       s.matter.State(),
 		"guard":        s.guard.State(),
 		"version":      version,

@@ -430,7 +430,7 @@ async function poll(force) {
   settlePending();
   renderStatus();
   if (!S.state.configured && !S.setupOpen) openSetup();
-  const sig = JSON.stringify([S.state.sections, S.state.channelNames, S.state.extras, S.state.alerts, S.state.settings, S.state.matter, S.state.update, S.state.guard]);
+  const sig = JSON.stringify([S.state.sections, S.state.channelNames, S.state.alerts, S.state.settings, S.state.matter, S.state.update, S.state.guard]);
   if (S.tab === "advanced" && S.adv === "guard" && Date.now() - (S.guardAt || 0) > 15000) loadGuard();
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest(".modal");
   if (force || (sig !== S.lastSig && !typing && !S.edit)) { S.lastSig = sig; render(); }
