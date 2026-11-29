@@ -1,13 +1,25 @@
 name: CI
 
-# Every push and pull request is checked and built for all platforms; the
-# binaries are kept as workflow artifacts. Pushing a tag like v1.2.0 also
-# publishes them as a GitHub release.
+# What runs depends on the event and on what changed:
+#
+#   pull request   only the jobs the changed files can affect (see "changes");
+#                  a docs-only change runs none of them
+#   push to main   builds only: the pull request already tested this exact tree
+#                  (branch protection makes it be up to date with main first)
+#   tag v*         builds and publishes the release, without testing again; the
+#                  tag must be on main
+#   nightly, manual  everything, including the installers against the latest
+#                  release; nightly runs also refresh the Go build caches
+#
+# Branch protection requires one check, "CI passed", which fails if any job
+# failed and passes when the rest were skipped on purpose.
 on:
   push:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,24 +27,86 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # Only a pull request's older runs are cancelled: every main and tag run is kept.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What to run
+    runs-on: ubuntu-latest
+    outputs:
+      check: ${{ steps.pick.outputs.check }}
+      matter: ${{ steps.pick.outputs.matter }}
+      install: ${{ steps.pick.outputs.install }}
+      build: ${{ steps.pick.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Pick the jobs
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          out() { for kv in "$@"; do echo "$kv" | tee -a "$GITHUB_OUTPUT"; done; }
+          case "$EVENT" in
+            schedule | workflow_dispatch) out check=true matter=true install=true build=true; exit 0 ;;
+            # main and tags: the pull request tested this tree; build (and, for a tag, release) only.
+            push) out check=false matter=false install=false build=true; exit 0 ;;
+          esac
+
+          code=false matter=false install=false
+          echo "Changed files:"
+          while IFS= read -r f; do
+            echo "  $f"
+            case "$f" in
+              # Can't change what the code does.
+              *.md | docs/* | LICENSE | hardware/* | .github/CODEOWNERS | .github/pull_request_template.md) ;;
+              *) code=true ;;
+            esac
+            case "$f" in
+              # The bridge, how it is built and embedded, and the dashboard code it talks to (/data/ and its cache).
+              matter/* | matter.go | matter_embed.go | hub.go | hubapi.go | server.go | state.go | \
+                tools/build/* | go.mod | .github/workflows/*) matter=true ;;
+            esac
+            case "$f" in
+              install.sh | install.ps1 | deploy/* | .github/workflows/*) install=true ;;
+            esac
+          done < <(git diff --name-only "$BASE...$HEAD")
+          out check=$code matter=$matter install=$install build=$code
+
   check:
     name: Check (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       # Current Go, not go.mod's minimum: recent macOS won't run binaries
       # from older toolchains ("missing LC_UUID load command").
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version: stable
-          cache: false # no dependencies to cache
+          cache: false # no dependencies to cache; the build cache is restored below
+      - name: Go build cache path
+        id: gocache
+        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-check-${{ hashFiles('**/*.go', 'go.mod') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-check-
       - name: gofmt
         if: runner.os == 'Linux'
         run: |
@@ -46,16 +120,23 @@ jobs:
       - run: go test ./...
         if: runner.os == 'Windows'
       - name: Build and run natively
-        shell: bash
         run: |
           go build -o wiser-dashboard-smoke .
           ./wiser-dashboard-smoke -version
+      # Pull requests only read the caches: saving one per commit would push out the useful ones.
+      - uses: actions/cache/save@v6
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-check-${{ hashFiles('**/*.go', 'go.mod') }}
 
   # The Matter bridge paired with a real Matter controller on each OS: pairing
   # over mDNS, every command, restarts; a mock stands in for the hub. The app
   # is built with tools/build, the same script as the releases and README.
   matter-test:
     name: Matter test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.matter == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -76,9 +157,18 @@ jobs:
           cache: npm
           cache-dependency-path: matter/package-lock.json
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version: stable
           cache: false
+      - name: Go build cache path
+        id: gocache
+        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-matter-${{ hashFiles('**/*.go', 'go.mod') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-matter-
       - name: Build with the build script
         run: go run ./tools/build -matter=on
       - run: npm run typecheck
@@ -93,10 +183,17 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: matter
         run: node test/system.mjs ../wiser-dashboard
+      - uses: actions/cache/save@v6
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-matter-${{ hashFiles('**/*.go', 'go.mod') }}
 
   build:
     name: Build ${{ matrix.target }}
-    needs: [check, matter-test]
+    needs: [changes, check, matter-test]
+    # Also when check and matter-test were skipped (main, tags), never after one failed.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -104,8 +201,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # for git describe
+          fetch-depth: 0 # for git describe: the version stamped into the binaries
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version: stable
           cache: false
@@ -114,6 +212,16 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: matter/package-lock.json
+      - name: Go build cache path
+        id: gocache
+        run: |
+          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "target=$(echo '${{ matrix.target }}' | tr / -)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ steps.go.outputs.go-version }}-build-${{ steps.gocache.outputs.target }}-${{ hashFiles('**/*.go', 'go.mod') }}
+          restore-keys: go-${{ steps.go.outputs.go-version }}-build-${{ steps.gocache.outputs.target }}-
       # Embeds the Matter bridge where Bun supports the platform (not 32-bit ARM).
       - name: Build and package
         run: |
@@ -126,12 +234,18 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
           if-no-files-found: error
+      - uses: actions/cache/save@v6
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: go-${{ steps.go.outputs.go-version }}-build-${{ steps.gocache.outputs.target }}-${{ hashFiles('**/*.go', 'go.mod') }}
 
   # The one-line installers, run the way users run them, against the latest
   # release: install, check it answers, run again (upgrade), uninstall.
   install-test:
     name: Installer (${{ matrix.os }})
-    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: changes
+    if: needs.changes.outputs.install == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -170,6 +284,21 @@ jobs:
           $up = $true; try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:8080/api/state | Out-Null } catch { $up = $false }
           if ($up) { throw 'still running after uninstall' }
 
+  # The one check branch protection requires. Skipped jobs are fine: "changes"
+  # skipped them on purpose. A failed or cancelled one fails it.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [changes, check, matter-test, build, install-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was skipped on purpose
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          ! echo "$RESULTS" | jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' > /dev/null
+
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -179,6 +308,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7 # for the signing tool
+        with:
+          fetch-depth: 0
+      # The tag run doesn't test again: the commit must have come through a pull
+      # request that passed, which for this repo means it is on main.
+      - name: The tag is on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main: only a commit that passed CI on main can be released"
+            exit 1
+          }
       - uses: actions/setup-go@v7
         with:
           go-version: stable
