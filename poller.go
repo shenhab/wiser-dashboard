@@ -222,6 +222,12 @@ func (p *Poller) readDomain(ctx context.Context) {
 		log.Printf("the hub cut the whole read of %s off after %d bytes: reading it a collection at a time", wholeDomain, len(r.Body))
 		return
 	}
+	if r.Status == 404 {
+		// The hub hasn't got the whole read at all: the same, a collection at a time.
+		p.store.setCutOff(p.hub.now())
+		log.Printf("the hub has no whole read of %s: reading it a collection at a time", wholeDomain)
+		return
+	}
 	if r.Err != nil || r.Status != 200 {
 		return
 	}

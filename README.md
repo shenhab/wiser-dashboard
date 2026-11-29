@@ -313,9 +313,17 @@ It needs TCP 8080 (dashboard, Home Assistant, MCP), UDP 5540 (Matter) and UDP 53
 
 ### Hub quirks it works around
 
-- **One connection at a time, about 5 s apart:** every request goes through one queue, commands ahead of polling.
-- **Responses over ~2.7 KB stall** (the hub resends most TCP segments), so `/data/domain/` is never fetched
-  whole; sections are polled individually and assembled in the cache.
+- **One connection at a time, and not too many requests:** every request goes through one queue, commands ahead
+  of polling, at least 250 ms apart; background reads keep to 20 a minute. The whole of `/data/domain/` is read in
+  one request every 15 s, and what the hub keeps outside it (schedules, network, weather…) on its own timetable,
+  one at a time: about 5 requests a minute in all.
+- **A refused secret locks the hub:** asked on with a wrong secret, the hub refuses everyone, the right secret
+  included, for a while. After a refusal the dashboard stops asking, tries once after 1, 2, 5, 10 and then every
+  15 minutes, and says so at the top of the page; saving the secret under **Advanced → Hub connection** tries at
+  once. A hub that doesn't answer is tried after 5 s, growing to every 5 minutes.
+- **Some hubs stall on big responses** (one first-generation hub stopped after ~2.7 KB, resending most TCP
+  segments): a hub that cuts the whole `/data/domain/` read off is read a collection at a time instead, remembered
+  across restarts, and asked for the whole read again a day later.
 - **Hubs that only talk https** (second-generation): plain http is tried first, as with the first-generation hub;
   when the hub redirects to https the dashboard switches and remembers. Such a hub signs its own certificate, so
   the dashboard pins it: the first time the hub proves it knows the secret, the certificate is saved (`hub_cert`

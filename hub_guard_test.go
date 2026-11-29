@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -304,5 +305,73 @@ func TestRequestsAreSpacedOut(t *testing.T) {
 		if gap := h.at[i].Sub(h.at[i-1]); gap < 240*time.Millisecond {
 			t.Errorf("requests %d and %d arrived %v apart, want at least 250ms", i, i+1, gap.Round(time.Millisecond))
 		}
+	}
+}
+
+// TestBackgroundReadsKeepToABudget: however much background reading is asked
+// for, no more than the budget reaches the hub in a window; a command isn't
+// held back by it.
+func TestBackgroundReadsKeepToABudget(t *testing.T) {
+	h := &timedHub{}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	hub := NewHub()
+	hub.budget, hub.window = 3, 400*time.Millisecond
+	hub.SetTarget(hostPort(srv.URL), "hub-secret")
+
+	start := time.Now()
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); get(hub, "/data/domain/Room") }()
+	}
+	time.Sleep(50 * time.Millisecond) // the budget is spent; three reads wait
+	commanded := time.Now()
+	hub.Do(context.Background(), "PATCH", "/data/domain/Room/1", []byte(`{}`), true)
+	if took := time.Since(commanded); took > 150*time.Millisecond {
+		t.Errorf("a command waited %v behind the budget", took.Round(time.Millisecond))
+	}
+	wg.Wait()
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	early := 0
+	for _, at := range h.at {
+		if at.Sub(start) < 400*time.Millisecond {
+			early++
+		}
+	}
+	if early != 4 { // three reads and the command
+		t.Errorf("%d requests reached the hub in the first window, want the budget of 3 plus the command", early)
+	}
+}
+
+// TestStateSaysTheHubIsPaused: the page learns that the hub refused the secret
+// and when it will be tried again, to say so.
+func TestStateSaysTheHubIsPaused(t *testing.T) {
+	h := secondGeneration()
+	hub, clock := guardedHub(t, h, "stale-secret")
+	store := NewStore()
+	srv := &Server{hub: hub, store: store, poller: NewPoller(hub, store), history: NewHistory(""), health: NewHealth(""), listen: "127.0.0.1:0"}
+	ts := httptest.NewServer(srv.routes())
+	t.Cleanup(ts.Close)
+	state := func() map[string]any {
+		t.Helper()
+		res, err := http.Get(ts.URL + "/api/state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var m map[string]any
+		json.NewDecoder(res.Body).Decode(&m)
+		return m
+	}
+	if p := state()["hubPause"]; p != nil {
+		t.Errorf("before any refusal: hubPause %v", p)
+	}
+	get(hub, "/data/domain/System")
+	p, _ := state()["hubPause"].(map[string]any)
+	if p == nil || p["refused"] != true || p["until"] != clock.Now().Add(time.Minute).Format(time.RFC3339) {
+		t.Errorf("after a refusal: hubPause %v, want refused until %s", p, clock.Now().Add(time.Minute).Format(time.RFC3339))
 	}
 }

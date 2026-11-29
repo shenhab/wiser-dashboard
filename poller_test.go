@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,7 +22,7 @@ type domainHub struct {
 	outside   map[string]string // paths outside the domain, e.g. /data/schedules/
 	cutOff    bool              // cut /data/domain/ off part-way
 	requested []string
-	clock     *fakeClock          // when set, the time of each request is noted
+	clock     *fakeClock // when set, the time of each request is noted
 	at        map[string][]time.Time
 }
 
@@ -128,7 +129,9 @@ func TestOneRequestReadsTheWholeDomain(t *testing.T) {
 	h := newDomainHub()
 	_, store, _ := polling(t, h)
 
-	until(t, func() bool { return store.has("Room") && store.has("System") && store.has("HotWater") && store.has("RoomStat") })
+	until(t, func() bool {
+		return store.has("Room") && store.has("System") && store.has("HotWater") && store.has("RoomStat")
+	})
 	if got := sectionData(store, "Room"); got != string(h.domain["Room"]) {
 		t.Errorf("Room is %s, want the domain's %s", got, h.domain["Room"])
 	}
@@ -156,7 +159,9 @@ func TestDomainIsReadEvery15Seconds(t *testing.T) {
 	if n := h.asked("/data/domain/"); n != 1 {
 		t.Fatalf("read %d times within 15 s, want once", n)
 	}
-	h.set(func(h *domainHub) { h.domain["Room"] = json.RawMessage(`[{"id":1,"Name":"Lounge","CalculatedTemperature":201}]`) })
+	h.set(func(h *domainHub) {
+		h.domain["Room"] = json.RawMessage(`[{"id":1,"Name":"Lounge","CalculatedTemperature":201}]`)
+	})
 	clock.Advance(time.Second)
 	until(t, func() bool { return strings.Contains(sectionData(store, "Room"), "201") })
 	if n := h.asked("/data/domain/"); n != 2 {
@@ -320,5 +325,62 @@ func advanceUntil(t *testing.T, clock *fakeClock, step time.Duration, cond func(
 		}
 		clock.Advance(step)
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestForwardedReadIsNotReadAgain: Home Assistant reading one room through the
+// dashboard costs the hub that one request, not a second read of all rooms.
+func TestForwardedReadIsNotReadAgain(t *testing.T) {
+	h := newDomainHub()
+	p, store, _ := polling(t, h)
+	until(t, func() bool { return store.has("Room") })
+	ts := httptest.NewServer((&Server{hub: p.hub, store: store, poller: p, history: NewHistory(""), health: NewHealth(""), listen: "127.0.0.1:0"}).routes())
+	t.Cleanup(ts.Close)
+	h.set(func(h *domainHub) { h.domain["Room/1"] = json.RawMessage(`{"id":1,"Name":"Lounge"}`) })
+
+	req, _ := http.NewRequest("GET", ts.URL+"/data/domain/Room/1", nil)
+	req.Header.Set("SECRET", "hub-secret")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || h.asked("/data/domain/Room/1") != 1 {
+		t.Fatalf("status %d, hub asked %d times for the room", res.StatusCode, h.asked("/data/domain/Room/1"))
+	}
+	settled()
+	if n := h.asked("/data/domain/Room"); n != 0 {
+		t.Errorf("all rooms were read again %d times after a read of one", n)
+	}
+}
+
+// TestEverythingOutsideTheDomainHasItsTurn: a path on the timetable but not in
+// the order of turns would never be read.
+func TestEverythingOutsideTheDomainHasItsTurn(t *testing.T) {
+	for _, every := range []map[string]time.Duration{outsideEvery, outsideEveryV2} {
+		for name := range every {
+			if !slices.Contains(outsideOrder, name) {
+				t.Errorf("%s is on the timetable but never has its turn", name)
+			}
+		}
+	}
+}
+
+// TestHubWithoutTheWholeReadIsReadSectionBySection: a hub that hasn't got
+// /data/domain/ at all (404) is read a collection at a time, like one that cuts
+// it off.
+func TestHubWithoutTheWholeReadIsReadSectionBySection(t *testing.T) {
+	h := newDomainHub()
+	partOnly := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/data/domain/" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+	_, store, _ := polling(t, partOnly)
+	until(t, func() bool { return store.has("Room") && store.has("System") })
+	if at := store.CutOff(); at.IsZero() {
+		t.Error("not remembered as a hub without the whole read")
 	}
 }
