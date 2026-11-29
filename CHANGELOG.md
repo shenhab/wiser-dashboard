@@ -6,7 +6,7 @@ What changed in each release of Wiser Dashboard. The newest is at the top. Versi
 Every pull request that changes what users see adds a line under **Unreleased**; releasing moves those lines under the
 new version's heading.
 
-## Unreleased
+## 1.8.1 (2026-11-29)
 
 ### Fixed
 - **The dashboard no longer gets the hub to lock everyone out.** Asked on with a secret it refuses, a hub stops
