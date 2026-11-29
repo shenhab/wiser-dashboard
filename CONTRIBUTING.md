@@ -26,7 +26,9 @@ you understand it, and you've tested it.
    [CHANGELOG.md](CHANGELOG.md), in plain words. Releasing moves those lines under the new version.
 6. **Open a pull request** against `main` and fill in the template: what changed, why, and how you tested it.
    Link the issue (`Fixes #12`).
-7. **CI must be green.** Every check has to pass; if one fails, push a fix to the same branch.
+7. **CI must be green.** Every check has to pass; if one fails, push a fix to the same branch. CI runs only what
+   your change can affect: a change to Markdown or `docs/` alone runs no tests, the Matter tests run when the bridge
+   or the dashboard code it talks to changes, the installer tests when an installer does. **CI passed** sums it up.
 8. **Review.** The maintainer reviews every pull request. Answer comments with changes or replies, and push
    follow-up commits to the same branch; don't open a new pull request.
 9. **Merge.** The maintainer merges with **squash and merge**, so `main` gets one clean commit per pull request,
@@ -86,9 +88,10 @@ tested on one setup.
 
 ## Releases
 
-Releases are made by the maintainer by pushing a version tag on `main` (`v1.4.0`); CI then builds, tests,
-packages, **signs** (`tools/sign`, with the `RELEASE_SIGNING_KEY` repository secret) and publishes every platform.
-Contributors don't need to do anything for a release. The public keys in `internal/releasekeys` must not be
+Releases are made by the maintainer by pushing a version tag on `main` (`v1.4.0`); CI then builds, packages,
+**signs** (`tools/sign`, with the `RELEASE_SIGNING_KEY` repository secret) and publishes every platform.
+The tag run doesn't test again (the pull request tested that exact commit), so a tag that isn't on `main` is
+refused. Contributors don't need to do anything for a release. The public keys in `internal/releasekeys` must not be
 changed without the maintainer: installs only accept updates signed by them.
 
 ## Licence
