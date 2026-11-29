@@ -350,6 +350,18 @@ domain.Room[0].CalculatedTemperature = 230;
 const seen = await until(async () => (await tUpper.getLocalTemperatureAttribute(true)) === 2300, 40_000);
 check("temperature change on the hub reaches the controller", !!seen);
 
+// A room first seen after the bridge is online (the hub was unreachable at startup, or the room is new) shows its
+// temperature too: matter.js only links a measured temperature to thermostats present when the node goes online.
+domain.Room.push({ id: 3, Name: "Study", CalculatedTemperature: 176, CurrentSetPoint: 190 });
+const study = await until(() => byName("Study"), 60_000);
+const tStudy = study?.getClusterClient(Thermostat.Cluster);
+const studyTemp = () => tStudy?.getLocalTemperatureAttribute(true).catch(() => undefined);
+check("a room added while online shows its temperature", !!(await until(async () => (await studyTemp()) === 1760, 30_000)), `${await studyTemp()}`);
+domain.Room[2].CalculatedTemperature = 181;
+check("and follows the hub's changes", !!(await until(async () => (await studyTemp()) === 1810, 30_000)), `${await studyTemp()}`);
+domain.Room.pop();
+check("the added room goes away again", !!(await until(() => statuses.findLast(s => s.devices === 5), 30_000)));
+
 // A restart (reboot, upgrade) must keep the pairing.
 let code = await stopBridge(bridge);
 check("bridge stops cleanly", code === 0, `exit ${code}`);

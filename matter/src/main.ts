@@ -657,8 +657,11 @@ async function sync() {
         await syncBoost(room);
         if (held(`room-${room.id}`)) continue;
         const update: Record<string, number> = {};
+        // Written straight to localTemperature: matter.js links externalMeasuredIndoorTemperature to it only for
+        // thermostats present when the node goes online, so a room first seen later (hub unreachable at startup,
+        // or a new room) showed no temperature.
         if (typeof room.CalculatedTemperature === "number" && room.CalculatedTemperature > -1000) {
-            update.externalMeasuredIndoorTemperature = room.CalculatedTemperature * 10;
+            update.localTemperature = room.CalculatedTemperature * 10;
         }
         const sp = room.CurrentSetPoint;
         if (typeof sp === "number" && sp > OFF) {
