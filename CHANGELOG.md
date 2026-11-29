@@ -6,7 +6,7 @@ What changed in each release of Wiser Dashboard. The newest is at the top. Versi
 Every pull request that changes what users see adds a line under **Unreleased**; releasing moves those lines under the
 new version's heading.
 
-## Unreleased
+## 1.8.0 (2026-11-29)
 
 ### Added
 - **Matter**: each room's thermostat shows whether the room is heating right now or idle; each room with a Wiser
