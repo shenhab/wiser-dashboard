@@ -60,7 +60,10 @@ nav.tabs button { border: 0; background: transparent; padding: 7px 14px; border-
   display: flex; align-items: center; gap: 7px; font-weight: 520; }
 nav.tabs button svg { width: 17px; height: 17px; }
 nav.tabs button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
-.hstatus { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--ink-3); font-size: 13px; }
+.hstatus { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--ink-3); font-size: 13px; min-width: 0; white-space: nowrap; }
+/* When the bar is tight, the version gives way and ends in "…"; the status itself never does. */
+.hstatus > * { flex-shrink: 0; white-space: nowrap; }
+.hstatus > .ver { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); display: inline-block; flex: none; }
 .dot.ok { background: var(--good); } .dot.err { background: var(--crit); } .dot.busy { background: var(--warn); }
 main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 80px; }
@@ -73,14 +76,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 80px; }
 .card h3 { margin: 0; font-size: 17px; font-weight: 640; letter-spacing: -.01em; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .between { justify-content: space-between; }
-.muted { color: var(--ink-2); } .faint { color: var(--ink-3); } .small { font-size: 13px; } .xs { font-size: 12px; }
-.mono { font-family: var(--mono); font-size: 12.5px; }
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 560; padding: 3px 10px; border-radius: 999px;
+.muted { color: var(--ink-2); } .faint { color: var(--ink-3); } .small { font-size: 13px; } .xs { font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 560; padding: 3px 10px; border-radius: 999px;
   background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 .chip.heat { background: var(--heat-soft); color: var(--heat); } .chip.good { background: var(--good-soft); color: var(--good); }
 .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.crit { background: var(--crit-soft); color: var(--crit); }
 .chip.cool { background: var(--cool-soft); color: var(--temp); }
 .chip .flame { width: 12px; height: 12px; }
+button.chip { padding: 8px 13px; }
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 14px; border-radius: 12px; cursor: pointer; white-space: nowrap; font-weight: 540;
   display: inline-flex; align-items: center; gap: 7px; transition: background .12s, border-color .12s, transform .06s; }
 .btn:hover { background: var(--surface-2); }
@@ -89,22 +93,27 @@ main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 80px; }
 .btn.heat { background: var(--heat); color: #fff; border-color: var(--heat); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover { background: var(--surface-2); }
-.btn.sm { padding: 5px 11px; font-size: 13px; border-radius: 10px; }
+.btn.sm { padding: 8px 13px; font-size: 13.5px; border-radius: 11px; }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
 .btn svg { width: 16px; height: 16px; }
-.seg { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; }
-.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 9px; cursor: pointer; color: var(--ink-2); font-size: 13px; font-weight: 540; }
+.seg { display: inline-flex; align-items: center; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; max-width: 100%; }
+/* A choice keeps its name on one line: a row of them that doesn't fit scrolls, it never squeezes. */
+.seg button { border: 0; background: transparent; padding: 8px 13px; border-radius: 10px; cursor: pointer; color: var(--ink-2); font-size: 13.5px; font-weight: 540; white-space: nowrap; flex: none; }
 .seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 input[type=text], input[type=number], input[type=time], input[type=password], select, textarea {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; min-width: 0; }
-textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
-.icon-btn { border: 0; background: transparent; cursor: pointer; color: var(--ink-3); padding: 4px 6px; border-radius: 8px; line-height: 1; }
+  background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; min-width: 0; }
+textarea { width: 100%; font-family: var(--mono); font-size: 13px; }
+.icon-btn { border: 0; background: transparent; cursor: pointer; color: var(--ink-3); width: 36px; height: 36px; border-radius: 9px; line-height: 1; display: inline-grid; place-items: center; }
 .icon-btn:hover { background: var(--surface-2); color: var(--ink); }
-.switch { position: relative; width: 40px; height: 24px; flex: none; display: inline-block; }
+/* The same button with words instead of an icon: as wide as its words. */
+.icon-btn.xs { width: auto; height: auto; min-height: 30px; padding: 0 5px; display: inline-flex; font-size: 13px; white-space: nowrap; }
+.switch { position: relative; width: 44px; height: 26px; flex: none; display: inline-block; }
+/* The label is what is tapped, so it reaches well past the track: a 44px-high target on a 26px switch. */
+.switch::after { content: ""; position: absolute; inset: -10px -8px; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch span { position: absolute; inset: 0; background: var(--surface-3); border-radius: 24px; cursor: pointer; transition: .16s; }
-.switch span::before { content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .16s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
-.switch input:checked + span { background: var(--good); } .switch input:checked + span::before { transform: translateX(16px); }
+.switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .16s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.switch input:checked + span { background: var(--good); } .switch input:checked + span::before { transform: translateX(18px); }
 .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; flex: none; }
 @keyframes s { to { transform: rotate(360deg); } }
 .empty { text-align: center; color: var(--ink-3); padding: 70px 20px; }
@@ -113,7 +122,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .callout.info { background: var(--surface-2); color: var(--ink-2); }
 .figure { font-size: 34px; font-weight: 680; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .callout .figure { font-size: 28px; color: inherit; }
-.guard-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; text-align: left; }
+.guard-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; text-align: left; }
 .guard-line.timer { background: var(--warn-soft); color: var(--warn); }
 .guard-line.fail { background: var(--crit-soft); color: var(--crit); }
 
@@ -124,7 +133,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .hero h1 .hot { color: var(--heat); }
 .facts { display: flex; gap: 10px; flex-wrap: wrap; }
 .fact { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 9px 14px; }
-.fact .k { font-size: 12px; color: var(--ink-3); } .fact .v { font-weight: 600; font-size: 14px; }
+.fact .k { font-size: 13px; color: var(--ink-3); } .fact .v { font-weight: 600; font-size: 14px; }
 .fact .ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); }
 .fact .ico.on { background: var(--heat-soft); color: var(--heat); }
 .fact .ico svg { width: 17px; height: 17px; }
@@ -135,7 +144,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .scene:active { transform: scale(.97); }
 .scene .ico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--surface-2); }
 .scene .ico svg { width: 19px; height: 19px; }
-.scene b { display: block; font-size: 14px; font-weight: 600; } .scene span { font-size: 12px; color: var(--ink-3); }
+.scene b { display: block; font-size: 14px; font-weight: 600; } .scene span { font-size: 13px; color: var(--ink-3); }
 
 /* ---- room card ---- */
 .room { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
@@ -145,7 +154,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 @keyframes breathe { 50% { opacity: .9; } }
 .room > * { position: relative; }
 .room-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.room-top .sub { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+.room-top .sub { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
 .dial-wrap { display: flex; flex-direction: column; align-items: center; margin: 4px 0 2px; }
 .dial { width: 210px; height: 190px; position: relative; }
 .dial > svg { width: 210px; height: 210px; position: absolute; top: 0; left: 0; }
@@ -154,7 +163,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .dial .now sup { font-size: 22px; font-weight: 400; vertical-align: top; position: relative; top: 6px; margin-left: 1px; }
 .dial .lbl { font-size: 13px; color: var(--ink-2); margin-top: 7px; font-weight: 540; }
 .dial .lbl.hot { color: var(--heat); }
-.dial .hum { font-size: 12px; color: var(--ink-3); margin-top: 3px; }
+.dial .hum { font-size: 13px; color: var(--ink-3); margin-top: 3px; }
 .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: -6px; }
 .stepper button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 22px; font-weight: 300;
   display: grid; place-items: center; transition: transform .06s, background .12s; }
@@ -162,25 +171,25 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .stepper button:active { transform: scale(.92); }
 .stepper .tgt { min-width: 92px; text-align: center; }
 .stepper .tgt b { font-size: 22px; font-weight: 600; display: block; letter-spacing: -.02em; }
-.stepper .tgt span { font-size: 11.5px; color: var(--ink-3); display: flex; gap: 5px; align-items: center; justify-content: center; min-height: 16px; }
+.stepper .tgt span { font-size: 13px; color: var(--ink-3); display: flex; gap: 5px; align-items: center; justify-content: center; min-height: 19px; }
 .hold { display: flex; justify-content: center; margin-top: 12px; }
 .actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 .room-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.room-foot .row { font-size: 12.5px; color: var(--ink-3); }
+.room-foot .row { font-size: 13px; color: var(--ink-3); }
 
 /* ---- charts ---- */
 .chart { position: relative; touch-action: pan-y; user-select: none; }
 .chart svg { display: block; width: 100%; overflow: visible; }
-.chart .ylab { position: absolute; left: 0; font-size: 11px; color: var(--ink-3); transform: translateY(-50%); }
-.chart .xlab { position: absolute; bottom: -18px; font-size: 11px; color: var(--ink-3); transform: translateX(-50%); white-space: nowrap; }
+.chart .ylab { position: absolute; left: 0; font-size: 12px; color: var(--ink-3); transform: translateY(-50%); }
+.chart .xlab { position: absolute; bottom: -22px; font-size: 12px; color: var(--ink-3); transform: translateX(-50%); white-space: nowrap; }
 .chart .plot { position: absolute; top: 0; bottom: 0; }
 .chart .xhair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-3); opacity: 0; pointer-events: none; }
 .chart:hover .xhair { opacity: .6; }
 .chart-empty { display: grid; place-items: center; color: var(--ink-3); font-size: 13px; background: var(--surface-2); border-radius: 12px; text-align: center; padding: 0 16px; }
-.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 26px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-top: 30px; }
 .legend i { display: inline-block; vertical-align: middle; margin-right: 6px; }
 .tip { position: fixed; z-index: 60; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  padding: 9px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.16); font-size: 12.5px; min-width: 150px; opacity: 0; transition: opacity .08s; }
+  padding: 10px 13px; box-shadow: 0 8px 28px rgba(0,0,0,.16); font-size: 13px; min-width: 170px; opacity: 0; transition: opacity .08s; }
 .tip.show { opacity: 1; }
 .tip .t { color: var(--ink-3); margin-bottom: 5px; }
 .tip .r { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
@@ -189,16 +198,16 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; }
 .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; cursor: default; position: relative; }
 .bars .b .fill { width: 100%; max-width: 34px; background: var(--heat); border-radius: 4px 4px 0 0; min-height: 0; transition: filter .1s; }
 .bars .b:hover .fill { filter: brightness(1.12); }
-.bars .b .val { font-size: 11px; color: var(--ink-2); margin-bottom: 3px; white-space: nowrap; }
+.bars .b .val { font-size: 12px; color: var(--ink-2); margin-bottom: 3px; white-space: nowrap; }
 .bars-x { display: flex; gap: 6px; border-top: 1px solid var(--line); padding-top: 5px; }
-.bars-x span { flex: 1; text-align: center; font-size: 11px; color: var(--ink-3); }
+.bars-x span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); }
 
 /* ---- week schedule ---- */
-.week { display: grid; grid-template-columns: 36px 1fr; gap: 5px 10px; align-items: center; font-size: 12px; }
+.week { display: grid; grid-template-columns: 40px 1fr; gap: 5px 10px; align-items: center; font-size: 13px; }
 .day-bar { position: relative; height: 20px; border-radius: 6px; overflow: hidden; background: var(--surface-2); display: flex; }
 .day-bar i { display: block; height: 100%; }
 .day-bar .nowline { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); border-radius: 1px; }
-.hours { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 10.5px; grid-column: 2; }
+.hours { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; grid-column: 2; }
 .sched-edit table { border-collapse: collapse; width: 100%; } .sched-edit td { padding: 3px 4px; }
 
 /* ---- kv editor ---- */
@@ -216,12 +225,15 @@ table.kv td.act { width: 1%; white-space: nowrap; text-align: right; }
 .sheet-h { position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px);
   display: flex; justify-content: space-between; align-items: center; padding: 18px 0 12px; z-index: 2; }
 .sheet-h h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
-.setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 13px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+/* The words give way and wrap; a control keeps its size, or drops to a line of its own. */
+.setting .l { flex: 1 1 150px; min-width: 0; }
+.setting > *:not(.l) { flex: none; max-width: 100%; }
 .setting:first-child { border-top: 0; }
-.setting .l b { display: block; font-weight: 560; font-size: 14px; } .setting .l span { font-size: 12.5px; color: var(--ink-3); }
+.setting .l b { display: block; font-weight: 560; font-size: 14px; } .setting .l span { font-size: 13px; color: var(--ink-3); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 11px 13px; }
-.stat .k { font-size: 12px; color: var(--ink-3); } .stat .v { font-weight: 620; font-size: 18px; letter-spacing: -.01em; }
+.stat .k { font-size: 13px; color: var(--ink-3); } .stat .v { font-weight: 620; font-size: 18px; letter-spacing: -.01em; }
 .modal { position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); border-radius: 22px;
   padding: 24px; width: min(520px, calc(100vw - 32px)); max-height: 90vh; overflow: auto; border: 1px solid var(--line); }
 .modal h3 { margin: 0 0 4px; font-size: 20px; }
@@ -235,8 +247,11 @@ table.kv td.act { width: 1%; white-space: nowrap; text-align: right; }
 .side { display: flex; flex-direction: column; gap: 2px; }
 .side button { text-align: left; border: 0; background: transparent; padding: 8px 11px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; }
 .side button.on { background: var(--surface); box-shadow: var(--shadow); font-weight: 600; }
-pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); padding: 12px; border-radius: 12px; max-height: 480px; overflow: auto; }
-details > summary { cursor: pointer; color: var(--ink-2); font-size: 13.5px; list-style: none; user-select: none; font-weight: 540; }
+.exp-find { width: 100%; margin-bottom: 6px; }
+/* On a phone the sections are a dropdown, not a strip of names to scroll. */
+.exp-pick { display: none; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 13px; background: var(--surface-2); padding: 12px; border-radius: 12px; max-height: 480px; overflow: auto; }
+details > summary { cursor: pointer; color: var(--ink-2); font-size: 14px; list-style: none; user-select: none; font-weight: 540; padding: 9px 0; margin: -9px 0; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .15s; }
 details[open] > summary::before { transform: rotate(90deg); }
@@ -248,22 +263,53 @@ details[open] > summary::before { transform: rotate(90deg); }
 .toast.err { background: var(--crit); color: #fff; }
 @keyframes pop { from { transform: translateY(10px); opacity: 0; } }
 
+/* ---- advanced: a menu beside the page, a list on a phone ---- */
+.adv { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.adv-nav { position: sticky; top: 86px; display: flex; flex-direction: column; gap: 18px; margin-top: 34px; }
+.adv-group h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); margin: 0 0 4px 12px; font-weight: 640; }
+.adv-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink-2); padding: 9px 12px; border-radius: 11px; cursor: pointer; font-size: 14.5px; font-weight: 540; transition: background .12s; }
+.adv-item:hover { background: var(--surface-2); }
+.adv-item.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.adv-item .t { display: flex; flex-direction: column; min-width: 0; }
+.adv-item .line { display: none; font-size: 13.5px; font-weight: 400; color: var(--ink-3); margin-top: 2px; }
+.adv-item .note { font-size: 13px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+.adv-item .note.heat { color: var(--heat); }
+.adv-item .chev { margin-left: auto; color: var(--ink-3); font-size: 22px; font-weight: 300; line-height: 1; }
+.adv-page { min-width: 0; }
+.adv-crumb { display: none; }
+.adv-list { padding: 6px; }
+.adv-list .adv-item { padding: 12px; font-size: 15px; }
+.adv-list .adv-item .line { display: block; }
+.adv-list .adv-item.on { box-shadow: none; background: var(--surface-2); }
+
 /* ---- phone ---- */
 @media (max-width: 760px) {
   .bar { padding: 12px 16px; }
   nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; border-radius: 0; justify-content: space-around;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
-  nav.tabs button { flex-direction: column; gap: 2px; font-size: 10.5px; padding: 5px 6px; flex: 1; }
+  nav.tabs button { flex-direction: column; gap: 3px; font-size: 11.5px; padding: 7px 6px; flex: 1; }
   nav.tabs button svg { width: 22px; height: 22px; }
   nav.tabs button.on { background: transparent; box-shadow: none; color: var(--heat); }
   main { padding: 0 16px 110px; }
   .grid { grid-template-columns: 1fr; }
   .explorer { grid-template-columns: 1fr; }
-  .side { flex-direction: row; overflow-x: auto; }
+  .explorer .side { display: none; }
+  .exp-pick { display: block; width: 100%; margin-bottom: 12px; }
   .hstatus .txt { display: none; }
   .toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
   .sheet { padding: 0 16px 40px; }
+  .adv { grid-template-columns: 1fr; }
+  .adv-crumb { display: flex; margin-top: 8px; }
+}
+/* ---- touch ---- */
+/* A finger needs more room than a pointer: every target is at least 44px on phones and tablets. */
+@media (pointer: coarse) {
+  .btn, .btn.sm, .seg button, select, input[type=text], input[type=number], input[type=time], input[type=password], .icon-btn, .side button, button.chip { min-height: 44px; }
+  .icon-btn:not(.xs) { width: 44px; height: 44px; min-width: 44px; }
+  .icon-btn.xs { min-height: 44px; }
+  details > summary { padding: 12px 0; margin: -12px 0; }
+  .cand { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 .pair { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: start; margin-top: 14px; }
@@ -377,7 +423,7 @@ async function run(key, fn) {
 // ---------------- polling ----------------
 async function poll(force) {
   try { S.state = await api("/api/state"); }
-  catch { $("#status").innerHTML = `<span class="dot err"></span><span class="txt">Dashboard server unreachable</span>`; return; }
+  catch { morph($("#status"), `<span class="dot err"></span><span class="txt">Dashboard server unreachable</span>`); return; }
   // After an update the server is a new version: reload to get its page too.
   if (S.version && S.state.version && S.state.version !== S.version) { localSet("updated", S.state.version); location.reload(); return; }
   S.version = S.state.version;
@@ -416,13 +462,13 @@ function renderStatus() {
   const failing = st.configured && !fresh && !restored && errs > 0;
   const dot = !st.configured || failing ? "err" : errs || restored ? "busy" : fresh ? "ok" : "busy";
   const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  $("#status").innerHTML = `
+  morph($("#status"), `
     ${st.queue > 0 ? `<span class="chip warn"><span class="spin"></span>${st.queue} sending</span>` : ""}
     <span class="dot ${dot}" title="${esc(st.hubIP || "")}"></span>
     <span class="txt" ${restored ? `title="The dashboard restarted; this is what it last knew. Controls still work."` : ""}>${!st.configured ? "Not connected" : restored ? `Showing saved data (${ago(st.sections.Room.fetched)}) · waiting for the hub` : fresh ? "Updated " + ago(fresh) : failing ? "Can't read the hub" : "Connecting…"}</span>
     ${st.update?.busy && st.update.busy !== "checking" ? `<span class="chip warn"><span class="spin"></span>Updating…</span>` : st.update?.available ? `<button class="chip heat" style="border:0;cursor:pointer" onclick="go('advanced','system')" title="Version ${esc(st.update.latest)} is available">Update available</button>` : ""}
-    <span class="txt faint xs" title="Wiser Dashboard version">${esc(st.version || "")}</span>
-    <button class="icon-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()" style="width:30px;height:30px">${theme === "dark" ? ICON.sun : ICON.moon}</button>`;
+    <span class="txt faint xs ver" title="Wiser Dashboard version">${esc(st.version || "")}</span>
+    <button class="icon-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()">${theme === "dark" ? ICON.sun : ICON.moon}</button>`);
 }
 function toggleTheme() {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -430,16 +476,76 @@ function toggleTheme() {
   document.documentElement.dataset.theme = next; localSet("theme", next); renderStatus(); render();
 }
 
+// ---------------- redrawing without disturbing ----------------
+// Each view is drawn as one piece of markup. Putting new markup in used to
+// mean replacing all of it, and with a hub refreshing several times a minute
+// that closed any section the user had opened, took away focus and typed text,
+// and could swallow a tap made at that moment. morph instead matches the new
+// markup against what is on the page: a node that is the same stays exactly
+// as it is (scroll, focus, an opened section, an animation), and only what
+// differs is changed.
+function morph(el, html) {
+  const fresh = document.createElement("template");
+  fresh.innerHTML = html;
+  match(el, [...el.childNodes], [...fresh.content.childNodes]);
+}
+// same says whether a node can stand for another: the same kind, and for
+// elements the same tag and id.
+const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.localName === b.localName && a.id === b.id));
+// match brings a node's children (old) to be fresh, in order. A fresh node
+// with an id takes the old one with that id, wherever it is; one without takes
+// the next old one of its kind that no id has taken. A node nothing stands for
+// is put in its place; old nodes left over go.
+function match(parent, old, fresh) {
+  const byId = new Map(), loose = [];
+  for (const o of old) { if (o.nodeType === 1 && o.id) byId.set(o.id, o); else loose.push(o); }
+  let tail = null; // the last node put in place
+  // place puts a node right after tail, moving it only if it isn't there.
+  const place = node => {
+    if (tail ? tail.nextSibling !== node : parent.firstChild !== node) parent.insertBefore(node, tail ? tail.nextSibling : null);
+    tail = node;
+  };
+  for (const node of fresh) {
+    let found = node.nodeType === 1 && node.id ? byId.get(node.id) : undefined;
+    if (found && !same(found, node)) found = undefined; // an id reused on another kind of node
+    else if (found) byId.delete(node.id);
+    if (!found) {
+      const i = !loose.length ? -1 : same(loose[0], node) ? 0 : loose.findIndex(o => same(o, node));
+      if (i >= 0) found = loose.splice(i, 1)[0];
+    }
+    if (found) update(found, node);
+    place(found || node);
+  }
+  for (const o of loose) o.remove();
+  for (const o of byId.values()) o.remove();
+}
+// update makes a node be another without replacing it.
+function update(node, fresh) {
+  if (node.nodeType !== 1) { if (node.nodeValue !== fresh.nodeValue) node.nodeValue = fresh.nodeValue; return; }
+  for (const a of fresh.attributes) if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+  for (const a of [...node.attributes]) {
+    // A section the user opened stays open: the markup never closes one.
+    if (!fresh.hasAttribute(a.name) && !(a.name === "open" && node.localName === "details")) node.removeAttribute(a.name);
+  }
+  match(node, [...node.childNodes], [...fresh.childNodes]);
+}
+
 // ---------------- render ----------------
 function render() {
-  $("#tabs").innerHTML = TABS.map(([k, l, i]) => `<button class="${S.tab === k ? "on" : ""}" onclick="go('${k}')" aria-current="${S.tab === k}">${i}<span>${l}</span></button>`).join("");
+  morph($("#tabs"), TABS.map(([k, l, i]) => `<button class="${S.tab === k ? "on" : ""}" onclick="go('${k}')" aria-current="${S.tab === k}">${i}<span>${l}</span></button>`).join(""));
   const v = $("#view");
   if (!S.state) return;
-  if (!S.state.configured) v.innerHTML = `<div class="empty"><h2 style="color:var(--ink)">Let's connect to your hub</h2><p>The dashboard needs your Wiser hub's address and secret.</p><button class="btn primary" onclick="openSetup()">Set up</button></div>`;
+  let html;
+  if (!S.state.configured) html = `<div class="empty"><h2 style="color:var(--ink)">Let's connect to your hub</h2><p>The dashboard needs your Wiser hub's address and secret.</p><button class="btn primary" onclick="openSetup()">Set up</button></div>`;
   // Advanced holds the settings and the hub connection, so it stays reachable
   // whatever the hub is doing; the other tabs need the hub's rooms.
-  else if (!sec("Room") && S.tab !== "advanced") v.innerHTML = hubWaiting();
-  else v.innerHTML = ({home: viewHome, schedules: viewSchedules, insights: viewInsights, devices: viewDevices, advanced: viewAdvanced})[S.tab]();
+  else if (!sec("Room") && S.tab !== "advanced") html = hubWaiting();
+  else html = ({home: viewHome, schedules: viewSchedules, insights: viewInsights, devices: viewDevices, advanced: viewAdvanced})[S.tab]();
+  // Another tab, or another Advanced page, is a new page and starts afresh;
+  // within one, only what changed is touched.
+  const page = S.tab + (S.tab === "advanced" ? (S.adv ? "/page" : "/list") : "");
+  if (page !== S.page) { S.page = page; v.replaceChildren(); }
+  morph(v, html);
   renderOverlay();
 }
 // hubWaiting is what the tabs that need rooms show until there are any: a
@@ -454,7 +560,10 @@ function hubWaiting() {
     ${sections.Room?.error ? `<p class="mono small" style="max-width:640px;overflow-wrap:anywhere">${esc(sections.Room.error)}</p>` : ""}
     <p class="small">Settings are under Advanced, and so is the hub connection.</p><button class="btn primary" onclick="openSetup()">Hub connection</button></div>`;
 }
-function go(tab, adv) { S.tab = tab; S.edit = null; if (adv) S.adv = adv; localSet("tab", tab); window.scrollTo(0, 0); render(); if (tab === "insights") pollHistory(); if (tab !== "home") pollHealth(); }
+function go(tab, adv) {
+  S.edit = null;
+  if (adv) S.adv = adv; else if (tab === "advanced" && S.tab === "advanced" && narrow()) S.adv = null; // the tab again: back up to the list
+  S.tab = tab; localSet("tab", tab); window.scrollTo(0, 0); render(); if (tab === "insights") pollHistory(); if (tab !== "home") pollHealth(); }
 
 // ---------------- home ----------------
 function viewHome() {
@@ -475,6 +584,7 @@ function viewHome() {
       ${fact(ICON.drop, hw.some(w => w.WaterHeatingState === "On"), "Hot water", hw.length ? (hw[0].WaterHeatingState === "On" ? "On" : "Off") : "–")}
       ${today ? fact(ICON.chart, false, "Heating today", dur(today.heating)) : ""}
       ${cyc && cyc.boiler.starts ? fact(ICON.boost, false, "Boiler starts today", String(cyc.boiler.starts)) : ""}
+      ${outsideTemp() ? fact(ICON.sun, false, "Outside", outsideTemp(), "From the hub's own weather service") : ""}
     </div>${alertBanner()}</section>`;
 
   out += `<div class="section-h"><h2>Quick actions</h2></div><div class="scenes">
@@ -489,6 +599,17 @@ function viewHome() {
   if (hw.length) out += `<div class="section-h"><h2>Hot water</h2></div><div class="grid">${hw.map(hotWaterCard).join("")}</div>`;
   return out;
 }
+// outsideTemp is the outdoor temperature the hub reports, when it has one.
+// Second-generation hubs keep their weather apart, in tenths of a degree like
+// their other temperatures; only a plausible one is believed.
+function outsideTemp() {
+  const w = sec("weather") || {}, forecast = (sec("weatherForecast") || []).filter(x => x && x.Temperature != null);
+  const plausible = t => typeof t === "number" && Math.abs(t) <= 600;
+  if (plausible(w.Temperature)) return deg(w.Temperature);
+  const now = Math.floor(Date.now() / 1000);
+  const current = forecast.find(x => x.ValidFrom <= now && now < x.ValidUntil) || forecast[0];
+  return current && plausible(current.Temperature) ? deg(current.Temperature) : "";
+}
 function headline(rs, heating, hw) {
   const names = list => list.map(r => esc(r.Name)).join(" and ");
   if (heating.length) {
@@ -500,7 +621,7 @@ function headline(rs, heating, hw) {
   if (!on.length) return `Heating is off.<br><span style="color:var(--ink-3);font-weight:500">${temps}</span>`;
   return `All comfortable.<br><span style="color:var(--ink-3);font-weight:500">${temps}</span>`;
 }
-function fact(icon, on, k, v) { return `<div class="fact"><div class="ico ${on ? "on" : ""}">${icon}</div><div><div class="k">${k}</div><div class="v">${esc(v)}</div></div></div>`; }
+function fact(icon, on, k, v, hint) { return `<div class="fact"${hint ? ` title="${esc(hint)}"` : ""}><div class="ico ${on ? "on" : ""}">${icon}</div><div><div class="k">${k}</div><div class="v">${esc(v)}</div></div></div>`; }
 function scene(key, icon, color, title, sub, onclick) {
   const busy = S.busy[key];
   return `<button class="scene" onclick="run('${key}',()=>${onclick})" ${busy ? "disabled" : ""}><div class="ico" style="color:${color}">${busy ? '<span class="spin"></span>' : icon}</div><div><b>${title}</b><span>${sub}</span></div></button>`;
@@ -813,17 +934,21 @@ function openRoom(id) { S.sheet = id; S.edit = null; render(); pollHistory(); }
 function closeOverlay() { S.sheet = null; S.edit = null; S.setupOpen = false; render(); }
 function renderOverlay() {
   const o = $("#overlay");
-  const prevScroll = o.querySelector(".sheet")?.scrollTop || 0;
-  if (S.setupOpen) { o.innerHTML = setupHTML(); return; }
-  if (S.add) { if (document.activeElement?.id !== "add-room-name") o.innerHTML = addDeviceHTML(); return; }
-  if (S.sheet == null) { o.innerHTML = ""; return; }
+  // All of these leave alone what they can, so a room's sheet keeps its place
+  // and anything typed in a dialog stays, through every refresh.
+  if (S.setupOpen) { morph(o, setupHTML()); return; }
+  if (S.add) { morph(o, addDeviceHTML()); return; }
+  if (S.sheet == null) { morph(o, ""); return; }
   const r = rooms().find(r => r.id === S.sheet);
-  if (!r) { o.innerHTML = ""; return; }
-  o.innerHTML = `<div class="scrim" onclick="closeOverlay()"></div><aside class="sheet" role="dialog" aria-label="${esc(r.Name)}">${roomSheet(r)}</aside>`;
-  o.querySelector(".sheet").scrollTop = prevScroll;
+  if (!r) { morph(o, ""); return; }
+  morph(o, `<div class="scrim" onclick="closeOverlay()"></div><aside class="sheet" role="dialog" aria-label="${esc(r.Name)}">${roomSheet(r)}</aside>`);
 }
 // ---------------- add a device (beta) ----------------
-const KIND = {RoomStat: "Room thermostat", iTRV: "Radiator valve", SmartPlug: "Smart plug", HeatingActuator: "Heating actuator", UnderFloorHeating: "Underfloor heating controller"};
+// KIND names each kind of device a hub can list. The second generation adds the kinds after UnderFloorHeating.
+const KIND = {RoomStat: "Room thermostat", iTRV: "Radiator valve", SmartPlug: "Smart plug", HeatingActuator: "Heating actuator", UnderFloorHeating: "Underfloor heating controller",
+  Light: "Light", Shutter: "Shutter", BinarySensor: "Sensor", ButtonPanel: "Button panel", SmokeAlarmDevice: "Smoke alarm", LightMotionSensor: "Motion sensor",
+  OutdoorMotionSensor: "Outdoor motion sensor", ThresholdSensor: "Threshold sensor", OnOffActuator: "On/off actuator", FanController: "Fan controller",
+  HeatPump: "Heat pump", EVSE: "EV charger", BoilerControl: "Boiler control", BoilerInterface: "Boiler interface"};
 const ATTACHABLE = {RoomStat: "RoomStatId", iTRV: "SmartValveIds", HeatingActuator: "HeatingActuatorIds", UnderFloorHeating: "UnderFloorHeatingIds"};
 async function openAddDevice() {
   S.add = {step: "loading"}; render();
@@ -1002,6 +1127,12 @@ function roomSheet(r) {
       ${infoRow("Shown on thermostat", deg(r.DisplayedSetPoint))}
       ${infoRow("Hub's heating-rate value", r.HeatingRate, "Internal value the hub uses for comfort mode pre-heating")}
       ${r.AwayModeSuppressed ? infoRow("Away mode", "Ignored for this room") : ""}
+      ${r.HVACMode ? infoRow("Mode", r.HVACMode, "Heating or cooling, as the room is set up") : ""}
+      ${r.OccupancyCapable ? infoRow("Occupancy", r.Occupancy, "From the room's occupancy sensing") + infoRow("Occupied set-point", deg(r.OccupiedHeatingSetPoint)) + infoRow("Unoccupied set-point", deg(r.UnoccupiedHeatingSetPoint)) : ""}
+      ${r.OccupancyCapable && r.OccupiedToUnoccupiedDelay != null ? infoRow("Empty before it lowers", dur(r.OccupiedToUnoccupiedDelay)) : ""}
+      ${r.OccupancyCapable && r.MinimumOccupiedTime != null ? infoRow("Occupied before it raises", dur(r.MinimumOccupiedTime)) : ""}
+      ${r.IncludeInSummerComfort != null ? infoRow("Summer comfort", r.IncludeInSummerComfort ? "Included" : "Left out") : ""}
+      ${r.ExcludeFromCooling ? infoRow("Cooling", "Left out when the system cools") : ""}
     </table></div>
     <details style="margin-top:22px"><summary>Every field from the hub</summary><div class="card" style="margin-top:10px">${kvEditor(r, "/data/domain/Room/" + r.id, "room" + r.id)}</div></details>`;
 }
@@ -1249,7 +1380,7 @@ function viewDevices() {
     const pending = d.PendingZigbeeMessageMask > 0;
     const sigChip = /VeryGood|Good/.test(sig) ? "good" : /Medium/.test(sig) ? "warn" : "crit";
     return `<article class="card">
-      <div class="room-top"><div><h3>${d.id === 0 ? "Hub" : esc(room ? room.Name + " thermostat" : d.ProductType)}</h3><div class="sub">${esc(d.ModelIdentifier || d.ProductType)} · firmware ${esc(d.ActiveFirmwareVersion || "–")}</div></div>
+      <div class="room-top"><div><h3>${d.id === 0 ? "Hub" : esc(room ? room.Name + " thermostat" : KIND[d.ProductType] || d.ProductType)}</h3><div class="sub">${esc(d.ModelIdentifier || d.ProductType)} · firmware ${esc(d.ActiveFirmwareVersion || "–")}</div></div>
         <span class="chip ${sigChip}">${esc(sig.replace(/([a-z])([A-Z])/g, "$1 $2"))}</span></div>
       <div class="stats" style="margin:16px 0">
         ${d.BatteryVoltage != null ? `<div class="stat"><div class="k">Battery</div><div class="v num">${(d.BatteryVoltage / 10).toFixed(1)} V</div><div class="faint xs">${esc(d.BatteryLevel || "")}</div></div>` : ""}
@@ -1263,7 +1394,7 @@ function viewDevices() {
       </div>
       <details style="margin-top:14px"><summary>All fields</summary>${kvEditor(d, "/data/domain/Device/" + d.id, "dev" + d.id)}</details>
     </article>`;
-  }).join("")}</div>${zigbeeCard()}${capabilitiesCard()}`;
+  }).join("")}</div>${zigbeeCard()}${openThermCard()}${capabilitiesCard()}${featuresCard()}`;
 }
 const okChip = (v, good = "SetCorrectly") => v == null ? "–" : `<span class="chip ${v === good ? "good" : "warn"}">${v === good ? "OK" : esc(spaced(v))}</span>`;
 function deviceDetails(d) {
@@ -1288,6 +1419,7 @@ function hubDetails() {
     ${infoRow("Free memory", st.freeHeap != null ? `${Math.round(st.freeHeap / 1024)} KB (lowest ${Math.round(st.lowestFreeHeap / 1024)} KB)` : null)}
     ${infoRow("System version", sys.ActiveSystemVersion)}
     ${infoRow("Hardware", sys.HardwareGeneration != null ? "Generation " + sys.HardwareGeneration : null)}
+    ${sec("matter") ? infoRow("Matter bridge", matterBridge(), "The hub's own bridge to Google Home, Apple Home and Alexa, separate from this dashboard's") : ""}
     ${infoRow("Chip", sys.ChipId)}
     ${infoRow("Brand", sys.BrandName)}
     ${last ? infoRow("Wi-Fi drops since restart", last.drops) : ""}
@@ -1296,7 +1428,10 @@ function hubDetails() {
 function zigbeeCard() {
   const z = sec("Zigbee"), st = sec("network")?.Station || {};
   if (!z) return "";
-  const zc = z.NetworkChannel, wc = st.Channel;
+  const zc = z.NetworkChannel;
+  // 2.4 GHz Wi-Fi channels run from 1 to 14. Anything else is none to compare
+  // with: second-generation hubs say 255.
+  const wc = st.Channel >= 1 && st.Channel <= 14 ? st.Channel : null;
   // Zigbee channels are 2 MHz wide at 2405 + 5(n−11) MHz; 2.4 GHz Wi-Fi is ~22 MHz wide at 2412 + 5(n−1) MHz.
   const gap = zc && wc ? Math.abs((2405 + 5 * (zc - 11)) - (2412 + 5 * (wc - 1))) : null;
   const clash = gap != null && gap < 12;
@@ -1304,13 +1439,13 @@ function zigbeeCard() {
     <div class="room-top"><div><h3>Hub's thermostat network</h3><div class="sub">Zigbee, separate from Wi-Fi</div></div>${gap != null ? `<span class="chip ${clash ? "warn" : "good"}">${clash ? "Overlaps Wi-Fi" : "No Wi-Fi overlap"}</span>` : ""}</div>
     <table class="kv" style="margin-top:12px">
       ${infoRow("Zigbee channel", zc)}
-      ${infoRow("Hub Wi-Fi channel", wc)}
+      ${infoRow("Hub Wi-Fi channel", wc || (st.Channel != null ? "Not reported" : null), wc ? "" : "The hub doesn't say which Wi-Fi channel it uses, so there's nothing to compare the Zigbee channel with")}
       ${infoRow("Radio firmware", z.ZigbeeModuleVersion)}
       ${infoRow("Radio address", z.ZigbeeEUI)}
       ${infoRow("Messages handled", z.JPANCount)}
       ${infoRow("Pairing open", sec("System")?.ZigbeePermitJoinActive ? "Yes, new devices can join" : "No")}
     </table>
-    <div class="callout ${clash ? "" : "info"}" style="margin-top:12px">${clash ? `Zigbee channel ${zc} sits inside Wi-Fi channel ${wc}. Moving your router's 2.4 GHz network to channel 1 or 6 can make thermostats more reliable.` : `Zigbee channel ${zc} and Wi-Fi channel ${wc} are ${gap} MHz apart, so they don't interfere.`}</div>
+    ${gap != null ? `<div class="callout ${clash ? "" : "info"}" style="margin-top:12px">${clash ? `Zigbee channel ${zc} sits inside Wi-Fi channel ${wc}. Moving your router's 2.4 GHz network to channel 1 or 6 can make thermostats more reliable.` : `Zigbee channel ${zc} and Wi-Fi channel ${wc} are ${gap} MHz apart, so they don't interfere.`}</div>` : ""}
   </div></div>`;
 }
 function capabilitiesCard() {
@@ -1319,17 +1454,121 @@ function capabilitiesCard() {
   return `<div class="section-h"><h2>This hub can also use</h2></div><div class="card"><div class="row">${Object.entries(m).map(([k, v]) => `<span class="chip ${v ? "good" : ""}">${v ? "✓" : "✕"} ${esc(names[k] || k)}</span>`).join("")}</div>
     <div class="faint small" style="margin-top:10px">Smart radiator valves would let each room heat on its own instead of by floor. The dashboard already handles them once paired.</div></div>`;
 }
+// matterBridge is how the hub's own Matter bridge is doing. Second-generation
+// hubs report it; none joined yet shows as no apps paired.
+function matterBridge() {
+  const m = sec("matter") || {}, fabrics = sec("matterFabrics"), signing = sec("System")?.MatterStatus?.DACSigningState;
+  const state = {Running: "Running", Starting: "Starting", Stopped: "Stopped", Idle: "Idle", Stopping: "Stopping"}[m.running_state] || spaced(String(m.running_state || "–"));
+  const joined = Array.isArray(fabrics) ? `, ${fabrics.length} app${fabrics.length === 1 ? "" : "s"} paired` : "";
+  return `${state}${joined}${signing === "WaitingForDac" ? ", waiting for its certificate" : ""}`;
+}
+// featuresCard is what the hub says it supports: its FeatureCapability and its
+// climate capabilities, which second-generation hubs report.
+function featuresCard() {
+  const names = {MatterBridge: "Matter bridge", EnergyTariff: "Energy tariffs", ZigbeeGroups: "Zigbee groups", SeasonalComfortAvailable: "Seasonal comfort",
+    RoomSupports2HeatChannels: "Rooms on two heating channels", ReduceMyBillDefault: "Reduce my bill", ReduceMyBillOptimized: "Optimised reduce-my-bill",
+    ClimateDemandForUI: "Signed demand for apps", Sse: "Server-sent events", Automation: "Automations", PTE: "PowerTag energy", Modbus: "Modbus",
+    HeatingSupported: "Heating", CoolingSupported: "Cooling", OpenWindowDetection: "Open-window detection", OccupancySensing: "Occupancy sensing",
+    TemperatureControl: "Temperature control", HydronicChannelSelection: "Choice of heating channel"};
+  const chips = obj => Object.entries(obj || {}).filter(([k]) => k in names).map(([k, v]) =>
+    `<span class="chip ${v ? "good" : ""}">${v ? "✓" : "✕"} ${esc(names[k])}</span>`);
+  const list = [...chips(sec("FeatureCapability")), ...chips(sec("System")?.ClimateCapabilities)];
+  if (!list.length) return "";
+  return `<div class="section-h"><h2>What this hub supports</h2></div><div class="card"><div class="row">${list.join("")}</div>
+    <div class="faint small" style="margin-top:10px">As the hub reports them. The Wiser app sets most of them up.</div></div>`;
+}
+// boilerLink is how the hub says it is talking to an OpenTherm boiler.
+function boilerLink(o) {
+  const names = {NegotiatingOTplus: "Negotiating OpenTherm+", OTplus: "OpenTherm+", OpenThermPlus: "OpenTherm+"};
+  return o.operatingMode ? names[o.operatingMode] || spaced(o.operatingMode) : "–";
+}
+// setOpenTherm changes one OpenTherm setting; value is in the hub's units (tenths of a degree for temperatures).
+function setOpenTherm(field, value, label) {
+  if (typeof value === "number" && !(value >= 0)) { toast("Enter a temperature", true); return; }
+  patch("/data/openTherm/", {[field]: value}, label);
+}
+// openThermCard is the hub's OpenTherm control. The second generation keeps
+// it under its own spelling, with settings it takes changes to; the first
+// generation's is shown as it comes.
+function openThermCard() {
+  const o = sec("openTherm") || sec("opentherm");
+  if (!o) return "";
+  const rows = (obj, skip = []) => Object.entries(obj || {}).filter(([k, v]) => !skip.includes(k) && (v == null || typeof v !== "object"))
+    .map(([k, v]) => infoRow(spaced(k), typeof v === "boolean" ? (v ? "On" : "Off") : v)).join("");
+  if (!sec("openTherm")) return `<div class="section-h"><h2>OpenTherm</h2></div><div class="card"><table class="kv">${rows(o)}</table></div>`;
+  const params = o.preDefinedRemoteBoilerParameters || {}, data = o.operationalData || {}, room = rooms().find(r => r.id === o.TrackedRoomId);
+  const mode = boilerLink(o);
+  // Temperatures are in tenths of a degree; the range is the boiler's, as the hub reports it.
+  const temp = (field, tenths, min, max, what) => tenths == null ? "" :
+    `<input type="number" inputmode="decimal" min="${min / 10}" max="${max / 10}" step="0.5" value="${(tenths / 10).toFixed(1)}" style="width:92px" aria-label="${esc(what)}" onchange="setOpenTherm('${field}',Math.round(+this.value * 10),'${esc(what)} set to ' + this.value + '°')">`;
+  const low = o.chFlowActiveLowerSetpoint ?? 200, high = o.chFlowActiveUpperSetpoint ?? 900;
+  const circuit = (n, label) => o["ch" + n + "FlowSetpoint"] == null ? "" : `<div class="setting"><div class="l"><b>${label}</b><span>How hot the boiler heats water for it</span></div>
+      <span class="row">${temp("ch" + n + "FlowSetpoint", o["ch" + n + "FlowSetpoint"], low, high, label)}<span class="faint small">°C</span><label class="switch"><input type="checkbox" ${o["ch" + n + "FlowEnable"] ? "checked" : ""} onchange="setOpenTherm('ch${n}FlowEnable',this.checked,'${label} '+(this.checked?'on':'off'))"><span></span></label></span></div>`;
+  const controls = circuit(1, "Heating circuit 1") + circuit(2, "Heating circuit 2") + (o.dhwFlowSetpoint == null ? "" : `<div class="setting"><div class="l"><b>Hot water</b><span>How hot the boiler heats tap water</span></div>
+      <span class="row">${temp("dhwFlowSetpoint", o.dhwFlowSetpoint, 300, 750, "Hot water temperature")}<span class="faint small">°C</span><label class="switch"><input type="checkbox" ${o.dhwEnable ? "checked" : ""} onchange="setOpenTherm('dhwEnable',this.checked,'Hot water '+(this.checked?'on':'off'))"><span></span></label></span></div>`);
+  return `<div class="section-h"><h2>OpenTherm</h2><span class="faint small">the boiler's own control, when it speaks OpenTherm</span></div><div class="card">
+    <table class="kv" style="margin-top:12px">
+      ${infoRow("OpenTherm control", o.Enabled ? "On" : "Off")}
+      ${infoRow("Boiler link", mode)}
+      ${infoRow("Flow temperature range", o.chFlowActiveLowerSetpoint != null && o.chFlowActiveUpperSetpoint != null ? `${deg(o.chFlowActiveLowerSetpoint)} to ${deg(o.chFlowActiveUpperSetpoint)}` : null)}
+      ${infoRow("Room it follows", room ? room.Name : o.TrackedRoomId != null ? "Room " + o.TrackedRoomId : null, "OpenTherm control can follow one room's thermostat")}
+      ${infoRow("That room", o.roomTemperature != null ? `${deg(o.roomTemperature)} now, ${deg(o.roomSetpoint)} wanted` : null)}
+      ${infoRow("Co-processor", [o.CoprocessorVersion, o.CoprocessorUpdateStatus && o.CoprocessorUpdateStatus !== "Success" ? spaced(o.CoprocessorUpdateStatus) : ""].filter(Boolean).join(", "))}
+    </table>
+    ${controls ? `<div style="padding:4px 18px;border-top:1px solid var(--line);margin-top:4px">${controls}</div>` : ""}
+    ${Object.keys(data).length || Object.keys(params).length ? `<details style="margin:14px 18px 0"><summary>Boiler readings and parameters</summary><table class="kv" style="margin-top:10px">${rows(data)}${rows(params)}</table></details>` : ""}
+  </div>`;
+}
 
 // ---------------- advanced ----------------
+// The Advanced tab's pages, in three groups. Each is [key, title, introduction,
+// whether changes go straight to the hub].
+const ADV = [
+  ["Settings", [
+    ["settings", "Hub settings", "Comfort mode, away mode, hot water and the rest of what the hub decides.", true],
+    ["guard", "Waste guard", "Rooms turned up by hand and forgotten go back to their schedule.", true],
+    ["alerts", "Alerts", "What the dashboard warns you about, and how the warnings reach your phone.", false],
+    ["smarthome", "Google Home", "Google Home, Apple Home and Alexa, through the dashboard's Matter bridge.", false],
+    ["mcp", "AI assistants", "Claude and other assistants reading and controlling the heating.", false],
+  ]],
+  ["System", [
+    ["system", "Updates and about", "This dashboard's version and updates, and where its settings live.", false],
+    ["network", "Hub and network", "How the hub is connected, and whether its Wi-Fi is troubling it.", false],
+  ]],
+  ["Developer tools", [
+    ["explorer", "Hub data and console", "Every field the hub exposes, as it reports it. Nothing changes until you edit a field.", false],
+  ]],
+];
+const ADV_PAGES = {settings: advSettings, guard: advGuard, smarthome: advSmartHome, mcp: advMCP, alerts: advAlerts, system: advSystem, network: advNetwork, explorer: advExplorer};
+const advPage = key => { for (const [, pages] of ADV) for (const p of pages) if (p[0] === key) return p; return null; };
+const narrow = () => matchMedia("(max-width: 760px)").matches;
+
+// viewAdvanced shows one page beside the menu. On a phone the menu is a page
+// of its own: nothing is selected until one is picked. It used to be one row
+// of eight names, of which a phone showed four.
 function viewAdvanced() {
-  const sub = {settings: advSettings, guard: advGuard, smarthome: advSmartHome, mcp: advMCP, alerts: advAlerts, system: advSystem, network: advNetwork, explorer: advExplorer};
-  if (!sub[S.adv]) S.adv = "settings";
-  const nAlerts = (S.state.alerts || []).filter(a => a.level !== "info").length;
-  return `<section class="hero" style="padding-bottom:0"><h1 style="margin-bottom:4px">Advanced</h1><p class="muted" style="margin:0">Everything the hub exposes. Changes go straight to the hub.</p></section>
-    <div class="row" style="margin:18px 0 0"><div class="seg" style="overflow-x:auto;max-width:100%">${[["settings", "Hub settings"], ["guard", "Waste guard"], ["smarthome", "Google Home"], ["mcp", "AI assistants"], ["alerts", "Alerts" + (nAlerts ? ` (${nAlerts})` : "")], ["system", "System"], ["network", "Network"], ["explorer", "Explorer & console"]].map(([k, l]) => `<button class="${S.adv === k ? "on" : ""}" onclick="S.adv='${k}';S.edit=null;render()">${l}</button>`).join("")}</div>
-    <button class="btn sm" style="margin-left:auto" onclick="openSetup()">Hub connection</button></div>
-    ${sub[S.adv]()}`;
+  if (!ADV_PAGES[S.adv]) S.adv = narrow() ? null : "settings";
+  if (!S.adv) return `<section class="hero"><h1 style="margin-bottom:4px">Advanced</h1><p class="muted" style="margin:0">Settings for the hub and the dashboard, its updates and connection, and tools for looking deeper.</p></section>
+    ${ADV.map(([group]) => `<div class="section-h"><h2>${group}</h2></div><div class="card adv-list">${advRows(group, true)}</div>`).join("")}`;
+  const [, title, line, writes] = advPage(S.adv);
+  return `<div class="adv"><nav class="adv-nav" aria-label="Advanced">${ADV.map(([group]) => `<div class="adv-group"><h2>${group}</h2>${advRows(group, false)}</div>`).join("")}</nav>
+    <div class="adv-page"><div class="adv-crumb"><button class="btn sm ghost" onclick="advBack()">${ICON.back}Advanced</button></div>
+    <section class="hero" style="padding-bottom:0"><h1 style="margin-bottom:4px">${title}</h1><p class="muted" style="margin:0">${line}${writes ? " Changes go straight to the hub." : ""}</p></section>
+    ${ADV_PAGES[S.adv]()}</div></div>`;
 }
+// advRows are a group's pages as menu rows. With their introduction (the list
+// on a phone), or as names only (the menu beside a page).
+function advRows(group, withLine) {
+  const nAlerts = (S.state.alerts || []).filter(a => a.level !== "info").length, u = S.state.update || {};
+  const pages = ADV.find(([g]) => g === group)[1].map(([k, title, line]) => {
+    const note = k === "alerts" && nAlerts ? `${nAlerts} warning${nAlerts > 1 ? "s" : ""}` : k === "system" && u.available && !u.busy ? "An update is available" : "";
+    return `<button class="adv-item ${S.adv === k ? "on" : ""}" ${S.adv === k ? 'aria-current="page"' : ""} onclick="go('advanced','${k}')"><span class="t">${title}${withLine ? `<span class="line">${line}</span>` : ""}${note ? `<span class="note ${k === "system" ? "heat" : ""}">${note}</span>` : ""}</span>${withLine ? '<span class="chev">›</span>' : ""}</button>`;
+  }).join("");
+  // The hub's address, secret and certificate are set in the hub connection dialog.
+  const hub = [sec("System")?.BrandName, sec("System")?.ActiveSystemVersion, S.state.hubIP].filter(Boolean).join(" · ");
+  return pages + (group === "System" ? `<button class="adv-item" onclick="openSetup()"><span class="t">Hub connection${withLine && hub ? `<span class="line">${esc(hub)}</span>` : ""}</span>${withLine ? '<span class="chev">›</span>' : ""}</button>` : "");
+}
+function advBack() { S.adv = null; S.edit = null; render(); window.scrollTo(0, 0); }
 function sysSwitch(field, on, label) {
   return `<label class="switch"><input type="checkbox" ${on ? "checked" : ""} onchange="patch('/data/domain/System',{${field}:this.checked},'${label} '+(this.checked?'on':'off'))"><span></span></label>`;
 }
@@ -1341,6 +1580,27 @@ function advSettings() {
   let awayOpts = `<option value="${OFF}" ${awayTemp() <= OFF ? "selected" : ""}>Off (no heating)</option>`;
   for (let v = 50; v <= 200; v += 5) awayOpts += `<option value="${v}" ${v === awayTemp() ? "selected" : ""}>${(v / 10).toFixed(1)}°</option>`;
   const control = {HeatSourceType_RelayControlled: "On/off relay", HeatSourceType_OpenTherm: "OpenTherm"}[b.ControlType] || spaced(b.ControlType || "–");
+  // What second-generation hubs add: shown only where the hub reports the
+  // field. The discomfort temperatures belong to seasonal comfort when the hub
+  // keeps it apart, and the system mirrors them.
+  const sc = sec("seasonalComfort") || {}, cap = sys.ClimateCapabilities || {};
+  const comfortAt = sc.Enabled != null ? "/data/seasonalComfort" : "/data/domain/System";
+  const has = k => sys[k] != null || (comfortAt !== "/data/domain/System" && sc[k] != null);
+  const val = k => sys[k] ?? sc[k];
+  const tempOptions = (from, to, current) => { let h = ""; for (let v = from; v <= to; v += 5) h += `<option value="${v}" ${v === current ? "selected" : ""}>${(v / 10).toFixed(1)}°</option>`; return h; };
+  const discomfort = (field, label, hint) => has(field) ? `<div class="setting"><div class="l"><b>${label}</b><span>${hint}</span></div>
+        <select onchange="patch('${comfortAt}',{${field}:+this.value},'${label} saved')">${tempOptions(100, 400, val(field))}</select></div>` : "";
+  const summerComfort = has("SummerComfortEnabled") || has("SummerDiscomfortPrevention") || has("SeasonalComfortEnabled") || has("IndoorDiscomfortTemperature") ? `<div class="section-h"><h2>Summer comfort</h2></div><div class="card" style="padding:4px 18px">
+      ${has("SummerComfortEnabled") ? `<div class="setting"><div class="l"><b>Summer comfort</b><span>${sys.SummerComfortAvailable ? "The hub's own summer setting, named as in the Wiser app" : "Not available on this hub yet"}</span></div><label class="switch"><input type="checkbox" ${sys.SummerComfortEnabled ? "checked" : ""} ${sys.SummerComfortAvailable ? "" : "disabled"} onchange="patch('/data/domain/System',{SummerComfortEnabled:this.checked},'Summer comfort '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${has("SummerDiscomfortPrevention") ? `<div class="setting"><div class="l"><b>Discomfort prevention</b><span>The hub's own summer setting, named as in the Wiser app</span></div><label class="switch"><input type="checkbox" ${sys.SummerDiscomfortPrevention ? "checked" : ""} onchange="patch('/data/domain/System',{SummerDiscomfortPrevention:this.checked},'Discomfort prevention '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${has("SeasonalComfortEnabled") ? `<div class="setting"><div class="l"><b>Seasonal comfort</b><span>Needs shutters joined to the hub</span></div><label class="switch"><input type="checkbox" ${val("SeasonalComfortEnabled") ? "checked" : ""} onchange="patch('${comfortAt === "/data/seasonalComfort" ? "/data/seasonalComfort" : "/data/domain/System"}',{${comfortAt === "/data/seasonalComfort" ? "Enabled" : "SeasonalComfortEnabled"}:this.checked},'Seasonal comfort '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${discomfort("IndoorDiscomfortTemperature", "Indoor discomfort temperature", "Above this indoors, the hub counts it as too warm")}
+      ${discomfort("OutdoorDiscomfortTemperature", "Outdoor discomfort temperature", "Above this outside, the hub counts it as too warm")}
+    </div>` : "";
+  const cooling = cap.CoolingSupported ? `<div class="setting"><div class="l"><b>Cooling set-point</b><span>Default temperature when a room cools</span></div>
+        <select onchange="patch('/data/domain/System',{CoolingModeDefaultSetpoint:+this.value},'Cooling set-point saved')">${tempOptions(cap.MinimumCoolSetpoint ?? 180, cap.MaximumCoolSetpoint ?? 300, sys.CoolingModeDefaultSetpoint)}</select></div>
+      <div class="setting"><div class="l"><b>Cooling while away</b><span>What cooled rooms are held at while away mode is on</span></div>
+        <select onchange="patch('/data/domain/System',{CoolingAwayModeSetpointLimit:+this.value},'Cooling while away saved')">${tempOptions(cap.MinimumCoolSetpoint ?? 180, cap.MaximumCoolSetpoint ?? 300, sys.CoolingAwayModeSetpointLimit)}</select></div>` : "";
   return `<div class="section-h"><h2>Comfort</h2></div><div class="card" style="padding:4px 18px">
       <div class="setting"><div class="l"><b>Comfort mode</b><span>Starts heating early so rooms <i>reach</i> the scheduled temperature on time. Off: heating starts at the scheduled time.</span></div>${sysSwitch("ComfortModeEnabled", sys.ComfortModeEnabled, "Comfort mode")}</div>
       <div class="setting"><div class="l"><b>Longest early start</b><span>How far ahead comfort mode may start heating</span></div>
@@ -1351,9 +1611,12 @@ function advSettings() {
         <select onchange="patch('/data/domain/System',{AwayModeSetPointLimit:+this.value},'Away temperature saved')">${awayOpts}</select></div>
       <div class="setting"><div class="l"><b>Hot water off while away</b><span>Also stop heating water when away mode is on</span></div>${sysSwitch("AwayModeAffectsHotWater", sys.AwayModeAffectsHotWater, "Hot water off while away")}</div>
     </div>
+    ${summerComfort}
     <div class="section-h"><h2>Other</h2></div><div class="card" style="padding:4px 18px">
       <div class="setting"><div class="l"><b>Valve protection</b><span>Briefly opens radiator valves weekly so they don't seize. Only matters with smart radiator valves.</span></div>${sysSwitch("ValveProtectionEnabled", sys.ValveProtectionEnabled, "Valve protection")}</div>
       <div class="setting"><div class="l"><b>Automatic daylight saving</b><span>Moves the hub's clock for summer time</span></div>${sysSwitch("AutomaticDaylightSaving", sys.AutomaticDaylightSaving, "Automatic daylight saving")}</div>
+      ${sys.HotWaterEnabled != null ? `<div class="setting"><div class="l"><b>Hot water</b><span>Whether the system heats water at all</span></div><label class="switch"><input type="checkbox" ${sys.HotWaterEnabled ? "checked" : ""} onchange="patch('/data/domain/System',{HotWaterEnabled:this.checked},'Hot water '+(this.checked?'on':'off'))"><span></span></label></div>` : ""}
+      ${cooling}
       <div class="setting"><div class="l"><b>Hub clock</b><span>${sys.LocalDateAndTime ? `${esc(sys.LocalDateAndTime.Day)} ${String(sys.LocalDateAndTime.Time ?? "").padStart(4, "0").replace(/(\d\d)(\d\d)/, "$1:$2")}, UTC offset ${sys.TimeZoneOffset ?? 0} min` : "–"}</span></div>
         ${drift == null ? "" : Math.abs(drift) > 300 ? `<span class="chip crit">${dur(Math.abs(drift) / 60)} ${drift > 0 ? "fast" : "slow"}</span>` : `<span class="chip good">Correct</span>`}</div>
     </div>
@@ -1362,7 +1625,7 @@ function advSettings() {
       ${infoRow("Fuel", b.FuelType)}
       ${infoRow("Most starts per hour", b.CycleRate ? b.CycleRate.replace("CPH_", "") : null, "Caps how often the boiler can be switched on")}
       ${infoRow("Switching band", b.OnOffHysteresis != null ? "±" + (b.OnOffHysteresis / 10).toFixed(1) + "°" : null, "How far a room may drift from target before the boiler switches")}
-      ${infoRow("OpenTherm", sys.OpenThermConnectionStatus === "Connected" ? "Connected" : "Not connected (relay control)", "OpenTherm would let the hub read and modulate the boiler")}
+      ${infoRow("OpenTherm", sec("openTherm")?.Enabled ? "On, " + boilerLink(sec("openTherm")).toLowerCase() : sys.OpenThermConnectionStatus === "Connected" ? "Connected" : "Not connected (relay control)", "OpenTherm would let the hub read and modulate the boiler")}
       ${infoRow("Fallback temperature", sys.DegradedModeSetpointThreshold != null ? deg(sys.DegradedModeSetpointThreshold) : null, "Used if the hub loses track of a room")}
       ${infoRow("System mode", sys.SystemMode)}
     </table></div>
@@ -1374,6 +1637,7 @@ function advSettings() {
       ${infoRow("Set up", sys.isProvisioned ? "Yes" : "No")}
       ${infoRow("System version", sys.ActiveSystemVersion)}
     </table></div>
+    <div class="section-h"><h2>Zone names</h2><span class="faint small">for this dashboard only</span></div><div class="card" style="padding:4px 18px">${zoneNames()}</div>
     <div class="faint xs" style="margin-top:12px">Settings are stored on the hub, so the Wiser app and Home Assistant see the same values.</div>`;
 }
 function advAlerts() {
@@ -1741,21 +2005,35 @@ async function updateAuto(on) {
   poll(true);
 }
 function advSystem() {
-  const sys = sec("System") || {};
-  let h = updateCard() + `<div class="section-h"><h2>System</h2></div><div class="card">${kvEditor(sys, "/data/domain/System", "sys")}</div>`;
-  const chans = sec("HeatingChannel") || [];
-  h += `<div class="section-h"><h2>Heating zones</h2></div><div class="grid">${chans.map(c => `<div class="card">
-    <div class="room-top"><div>${S.edit === "ch:" + c.id ? `<input type="text" id="editbox" value="${esc(chName(c))}" onkeydown="if(event.key==='Enter')saveChName(${c.id})"> <button class="btn sm primary" onclick="saveChName(${c.id})">Save</button>`
-      : `<h3>${esc(chName(c))} <button class="icon-btn" title="Rename (dashboard only)" onclick="startEdit('ch:${c.id}')">✎</button></h3>`}
-      <div class="sub">Hub output ${esc(c.Name)} · ${(c.RoomIds || []).map(id => esc(rooms().find(r => r.id === id)?.Name || id)).join(", ") || "no rooms"}</div></div>
-      <span class="chip ${c.HeatingRelayState === "On" ? "heat" : ""}">${c.HeatingRelayState === "On" ? ICON.flame + "On" : "Off"}</span></div>
-    <details style="margin-top:12px"><summary>All fields</summary>${kvEditor(c, "/data/domain/HeatingChannel/" + c.id, "hc" + c.id)}</details></div>`).join("")}</div>`;
-  for (const name of ["Zigbee", "Cloud", "opentherm", "status", ...(S.state.extras || [])]) {
-    const d = sec(name); if (d == null) continue;
-    h += `<div class="section-h"><h2>${esc(name)}</h2></div>`;
-    h += Array.isArray(d) ? `<div class="grid">${d.map(o => `<div class="card">${kvEditor(o, endpointFor(name, o), name + o.id)}</div>`).join("") || `<div class="faint">empty</div>`}</div>` : `<div class="card">${kvEditor(d, endpointFor(name, d), name)}</div>`;
-  }
-  return h;
+  const sys = sec("System") || {}, m = S.state.matter || {};
+  if (!S.about) loadAbout();
+  const a = S.about || {};
+  return updateCard() + `<div class="section-h"><h2>About</h2></div><div class="card" style="padding:4px 18px"><table class="kv">
+      ${infoRow("Hub", [sys.BrandName, sys.ActiveSystemVersion].filter(Boolean).join(" "))}
+      ${infoRow("Hub address", S.state.hubIP)}
+      ${infoRow("Hub hardware", sys.HardwareGeneration != null ? "Generation " + sys.HardwareGeneration : null)}
+      ${infoRow("Hub connection", a.configPath == null ? null : a.https ? a.certTrusted ? "Https, the hub's certificate trusted" : "Https, the hub's certificate not trusted yet" : "Plain http",
+        a.https ? "Every connection must show the certificate saved for this hub" : "The hub's own API with its secret")}
+      ${infoRow("Settings, history and pairings", a.configPath, "Kept on the computer running the dashboard, readable only by its user")}
+      ${infoRow("Dashboard password", S.state.passwordSet ? "On" : "Off", S.state.passwordSet ? "" : "Anyone who can open the dashboard can control the heating")}
+      ${infoRow("Matter bridge", m.available ? m.running ? "Running" : "Stopped" : "Not in this build", "The dashboard's own bridge to Google Home, Apple Home and Alexa")}
+      ${infoRow("On your network", S.state.lanURL, "Where other devices can open the dashboard")}
+    </table>
+    <div class="row" style="margin-top:14px"><button class="btn sm" onclick="openSetup()">Hub connection</button><span class="faint xs">The hub's address, secret and certificate.</span></div></div>`;
+}
+// loadAbout reads where the dashboard keeps its settings and how it reaches the hub, for the About card.
+async function loadAbout() {
+  try { S.about = await api("/api/setup"); if (S.tab === "advanced" && S.adv === "system") render(); } catch { S.about = {}; }
+}
+// zoneNames are the names this dashboard gives the hub's heating outputs; the hub's own names stay as they are.
+function zoneNames() {
+  return (sec("HeatingChannel") || []).map(c => {
+    const who = (c.RoomIds || []).map(id => esc(rooms().find(r => r.id === id)?.Name || id)).join(", ") || "no rooms";
+    return `<div class="setting"><div class="l">${S.edit === "ch:" + c.id
+      ? `<b><input type="text" id="editbox" value="${esc(chName(c))}" aria-label="Zone name" onkeydown="if(event.key==='Enter')saveChName(${c.id})"> <button class="btn sm primary" onclick="saveChName(${c.id})">Save</button> <button class="btn sm" onclick="S.edit=null;render()">Cancel</button></b>`
+      : `<b>${esc(chName(c))} <button class="icon-btn" title="Rename (dashboard only)" aria-label="Rename ${esc(chName(c))}" onclick="startEdit('ch:${c.id}')">✎</button></b>`}<span>Hub output ${esc(c.Name)} · ${who}</span></div>
+      <span class="chip ${c.HeatingRelayState === "On" ? "heat" : ""}">${c.HeatingRelayState === "On" ? ICON.flame + "On" : "Off"}</span></div>`;
+  }).join("");
 }
 async function saveChName(id) {
   const name = $("#editbox").value; S.edit = null;
@@ -1765,22 +2043,27 @@ async function saveChName(id) {
 function advNetwork() {
   const n = sec("network") || {}, st = n.Station || {}, dh = st.DhcpStatus || {}, tcp = n.TcpStats_SinceBoot || {}, hc = n.HealthCheckStats || {};
   const retr = tcp.SegmentsSent_Count ? (100 * tcp.SegmentRetransmissions_Count / tcp.SegmentsSent_Count) : null;
+  // Second-generation hubs report little of this. A card of dashes says less than one line saying so.
+  const health = retr != null || tcp.SegmentsSent_Count != null || hc.WifiLastUptime != null, trouble = Object.values(hc).some(v => v != null);
   let h = `<div class="section-h"><h2>Wi-Fi</h2></div><div class="grid">
     <div class="card"><div class="room-top"><h3>${esc(st.SSID || "–")}</h3><span class="chip ${st.ConnectionStatus === "Connected" ? "good" : "crit"}">${esc(st.ConnectionStatus || "–")}</span></div>
       <div class="stats" style="margin-top:14px">
         <div class="stat"><div class="k">IP</div><div class="v num" style="font-size:15px">${esc(dh.IPv4Address || "–")}</div></div>
         <div class="stat"><div class="k">Signal</div><div class="v num">${st.RSSI ? st.RSSI.Current + " dBm" : "–"}</div></div>
-        <div class="stat"><div class="k">Channel</div><div class="v num">${esc(st.Channel ?? "–")}</div></div>
+        <div class="stat"><div class="k">Channel</div><div class="v num">${st.Channel == null ? "–" : st.Channel >= 1 && st.Channel <= 14 ? st.Channel : "Not reported"}</div></div>
       </div><div class="faint small" style="margin-top:10px">Hostname ${esc(st.MdnsHostname || "–")}</div></div>
-    <div class="card"><div class="room-top"><h3>Connection health</h3>${retr != null ? `<span class="chip ${retr > 20 ? "crit" : retr > 5 ? "warn" : "good"}">${retr > 20 ? "⚠ " : ""}${retr.toFixed(0)}% resent</span>` : ""}</div>
+    ${health ? `<div class="card"><div class="room-top"><h3>Connection health</h3>${retr != null ? `<span class="chip ${retr > 20 ? "crit" : retr > 5 ? "warn" : "good"}">${retr > 20 ? "⚠ " : ""}${retr.toFixed(0)}% resent</span>` : ""}</div>
       <div class="stats" style="margin-top:14px">
         <div class="stat"><div class="k">Packets sent</div><div class="v num">${tcp.SegmentsSent_Count ?? "–"}</div></div>
         <div class="stat"><div class="k">Resent</div><div class="v num">${tcp.SegmentRetransmissions_Count ?? "–"}</div></div>
         <div class="stat"><div class="k">Wi-Fi up</div><div class="v num">${hc.WifiLastUptime != null ? dur(hc.WifiLastUptime / 60) : "–"}</div></div>
       </div>
-      ${retr > 20 ? `<div class="callout crit" style="margin-top:12px">Most of the hub's network traffic is being resent, which is why big responses stall. Improve its Wi-Fi link: a mesh point nearby, or a 2.4 GHz-only network.</div>` : ""}</div></div>`;
+      ${retr > 20 ? `<div class="callout crit" style="margin-top:12px">Most of the hub's network traffic is being resent, which is why big responses stall. Improve its Wi-Fi link: a mesh point nearby, or a 2.4 GHz-only network.</div>` : ""}</div>` : ""}
+    ${trouble ? "" : `<div class="card"><div class="room-top"><h3>Wi-Fi trouble</h3><span class="chip">Not reported</span></div>
+      <div class="callout info" style="margin-top:12px">This hub doesn't report how its Wi-Fi has been behaving, so there is nothing to check.</div></div>`}</div>`;
   const ap = n.AccessPoint || {}, pings = hc.ExternalPing_Count, pingFail = hc.ExternalPingFailed_Count;
-  h += `<div class="section-h"><h2>Wi-Fi trouble since the hub last restarted</h2></div><div class="grid">
+  h += trouble
+    ? `<div class="section-h"><h2>Wi-Fi trouble since the hub last restarted</h2></div><div class="grid">
     <div class="card"><div class="stats">
       <div class="stat"><div class="k">Disconnects</div><div class="v num">${hc.StationTransitionToDisconnected_Count ?? "–"}</div></div>
       <div class="stat"><div class="k">Router not found</div><div class="v num">${hc.WifiStateApNotFound_Count ?? "–"}</div></div>
@@ -1790,8 +2073,10 @@ function advNetwork() {
       <div class="stat"><div class="k">Internet checks failed</div><div class="v num">${pingFail ?? "–"}</div><div class="faint xs">of ${pings ?? "–"}</div></div>
       <div class="stat"><div class="k">Best signal</div><div class="v num">${st.RSSI?.Max != null ? st.RSSI.Max + " dBm" : "–"}</div></div>
       <div class="stat"><div class="k">Channel changes</div><div class="v num">${hc.WifiChannelChanges ?? "–"}</div></div>
-    </div>${wifiVerdict(hc, st)}</div>
-    <div class="card"><h3 style="font-size:15px">Router and addresses</h3><table class="kv" style="margin-top:8px">
+    </div>${wifiVerdict(hc, st)}</div>`
+    : `<div class="section-h"><h2>Router and addresses</h2></div><div class="grid">`;
+  // The router and the hub's own setup network, under whichever heading came first.
+  h += `<div class="card"><h3 style="font-size:15px">Router and addresses</h3><table class="kv" style="margin-top:8px">
       ${infoRow("Router (gateway)", dh.IPv4DefaultGateway)}
       ${infoRow("DNS", [dh.IPv4PrimaryDNS, dh.IPv4SecondaryDNS].filter(v => v && v !== "0.0.0.0").join(", "))}
       ${infoRow("Address lease", dh.LeaseTime ? dur(dh.LeaseTime / 60) : null)}
@@ -1804,9 +2089,9 @@ function advNetwork() {
       ${!ap.Enabled ? `<span class="chip good">Off</span>` : `<span class="chip ${ap.SecurityMode === "Open" ? "crit" : "warn"}">On${ap.SecurityMode === "Open" ? ", no password" : ""}</span>`}</div>
       ${!ap.Enabled ? `<div class="callout info" style="margin-top:12px">Switched off. The hub only opens it in setup mode${ap.SecurityMode === "Open" ? ", and it has no password then, so finish setup promptly whenever you use it" : ""}.</div>`
         : ap.SecurityMode === "Open" ? `<div class="callout crit" style="margin-top:12px">The hub's setup Wi-Fi <b>${esc(ap.NetworkInterface?.HostName || "WiserHeat…")}</b> is on and has no password: anyone nearby can join it and read the hub's secret. Finish setup, or turn the hub off and on to close it.</div>` : ""}
-    </div></div>`;
+    </div>`;
   if (st.DetectedAccessPoints?.length) h += `<div class="section-h"><h2>Networks the hub can see</h2></div><div class="card"><table class="kv">${st.DetectedAccessPoints.map(a => `<tr><td class="key">${esc(a.SSID)}</td><td>ch ${a.Channel}</td><td class="num">${a.RSSI} dBm</td></tr>`).join("")}</table></div>`;
-  return h + `<div class="section-h"><h2>All network fields</h2></div><div class="card">${kvEditor(n, "/data/network/", "net")}</div>`;
+  return h + `<div class="row" style="margin-top:18px"><button class="btn sm ghost" onclick="S.exp='network';go('advanced','explorer')">Every network field, as the hub reports it ›</button></div>`;
 }
 function wifiVerdict(hc, st) {
   const tips = [];
@@ -1824,9 +2109,11 @@ function advExplorer() {
   else if (Array.isArray(d)) body = d.length ? d.map(o => `<details open class="card" style="margin-bottom:10px"><summary><b>${esc(S.exp === "HeatingChannel" ? chName(o) : o.Name || S.exp + " " + (o.id ?? ""))}</b> <span class="mono faint">${esc(endpointFor(S.exp, o))}</span></summary>${kvEditor(o, endpointFor(S.exp, o), "x" + S.exp + o.id)}</details>`).join("") : `<div class="faint">empty</div>`;
   else body = d ? `<div class="card">${kvEditor(d, endpointFor(S.exp, d), "x" + S.exp)}</div>` : "";
   const c = S.consoleIn, o = S.consoleOut;
-  const paths = [...names.map(n => ["network", "schedules", "opentherm", "status"].includes(n) ? `/data/${n}/` : "/data/domain/" + n)];
-  return `<div class="explorer" style="margin-top:20px">
-    <div class="side">${names.map(n => `<button class="${n === S.exp ? "on" : ""}" onclick="S.exp='${n}';S.edit=null;render()"><span>${esc(n)}</span>${S.state.sections[n].error ? `<span title="${esc(S.state.sections[n].error)}">⚠︎</span>` : ""}</button>`).join("")}</div>
+  const paths = [...names.map(hubPath)];
+  return `<div class="callout info" style="margin-top:18px">For looking into the hub's API. Values are shown exactly as the hub reports them, and nothing changes until you tap <b>✎</b> next to a field, change it and save.</div>
+    <div class="explorer" style="margin-top:16px">
+    <select class="exp-pick" aria-label="Section" onchange="S.exp=this.value;S.edit=null;render()">${names.map(n => `<option ${n === S.exp ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <div class="side"><input type="search" class="exp-find" placeholder="Find a section" aria-label="Find a section" value="${esc(S.expFind || "")}" oninput="S.expFind=this.value;render()">${names.filter(n => !S.expFind || n.toLowerCase().includes(S.expFind.toLowerCase())).map(n => `<button class="${n === S.exp ? "on" : ""}" onclick="S.exp='${n}';S.edit=null;render()"><span>${esc(n)}</span>${S.state.sections[n].error ? `<span title="${esc(S.state.sections[n].error)}">⚠︎</span>` : ""}</button>`).join("")}</div>
     <div style="min-width:0">
       <div class="row between" style="margin-bottom:12px"><div><b>${esc(S.exp)}</b> <span class="faint small">· fetched ${ago(e.fetched)}${e.error ? " · " + esc(e.error) : ""}</span></div>
         <button class="btn sm" onclick="api('/api/refresh',{section:S.exp}).then(()=>toast('Refresh queued'))">Refresh</button></div>
@@ -1841,7 +2128,7 @@ function advExplorer() {
         </div>
         <textarea rows="5" placeholder='Body (JSON), e.g. {"RequestOverride":{"Type":"Manual","SetPoint":200}}' oninput="S.consoleIn.body=this.value" style="margin-top:8px">${esc(c.body)}</textarea>
         ${o ? `<div class="row" style="margin:10px 0 6px"><span class="chip ${o.status >= 200 && o.status < 300 && !o.error ? "good" : "crit"}">${o.status || "no response"}</span><span class="faint small">${o.ms} ms${o.error ? " · " + esc(o.error) : ""}</span></div><pre>${esc(pretty(o.body))}</pre>` : ""}
-        <div class="faint xs" style="margin-top:8px">Requests go straight to the hub with its secret attached. Avoid GET /data/domain/ — this hub stalls on the full dump.</div>
+        <div class="faint xs" style="margin-top:8px">Requests go straight to the hub with its secret attached. On a first-generation hub, avoid GET /data/domain/: it stalls on the full dump.</div>
       </div>
     </div></div>`;
 }
@@ -1868,9 +2155,9 @@ function kvRows(obj, endpoint, scope, path, depth) {
       const raw = typeof v === "string" ? v : JSON.stringify(v);
       val = `<input type="text" id="editbox" value="${esc(raw)}" style="width:100%" onkeydown="if(event.key==='Enter')saveField('${enc}');if(event.key==='Escape')cancelEdit()">`;
       act = `<button class="btn sm primary" onclick="saveField('${enc}')">Save</button> <button class="btn sm" onclick="cancelEdit()">✕</button>`;
-    } else if (typeof v === "boolean") {
-      val = `<label class="switch"><input type="checkbox" ${v ? "checked" : ""} onchange="toggleField('${enc}',this.checked)"><span></span></label>`;
     } else {
+      // A raw field is never a switch: it is shown as the hub reports it (true
+      // and false included) and changed only through its pencil.
       val = `<span class="mono">${esc(Array.isArray(v) ? JSON.stringify(v) : v)}</span>`;
       act = `<button class="icon-btn" title="Edit" aria-label="Edit ${esc(k)}" onclick="startEdit('${key}')">✎</button>`;
     }
@@ -1893,12 +2180,20 @@ async function saveField(enc) {
   S.edit = null;
   await patch(endpoint, nestBody(path, val), `${path.join(".")} saved`);
 }
-function toggleField(enc, val) { const {endpoint, path} = JSON.parse(decodeURIComponent(enc)); patch(endpoint, nestBody(path, val), `${path.join(".")} ${val ? "on" : "off"}`); }
+// OUTSIDE_DOMAIN is where the sections a hub keeps outside /data/domain/ live.
+// Everything else is a domain collection. The second generation's OpenTherm
+// is under its own spelling, its weather is split in three and only the two
+// harmless parts of its Matter bridge are read (/data/matter/ also holds its
+// certificates).
+const OUTSIDE_DOMAIN = {network: "/data/network/", opentherm: "/data/opentherm/", openTherm: "/data/openTherm/", status: "/data/status/",
+  weather: "/data/weather/", weatherForecast: "/data/weather/Forecast", matter: "/data/matter/State", matterFabrics: "/data/matter/JoinedFabrics",
+  services: "/data/services/", seasonalComfort: "/data/seasonalComfort", featureflags: "/data/featureflags"};
 function endpointFor(section, obj) {
-  if (section === "network" || section === "opentherm" || section === "status") return `/data/${section}/`;
-  if (section === "schedules") return null;
+  if (section in OUTSIDE_DOMAIN) return OUTSIDE_DOMAIN[section];
+  if (section === "schedules") return null; // the schedule editor handles them
   return obj && obj.id != null && Array.isArray(sec(section)) ? `/data/domain/${section}/${obj.id}` : `/data/domain/${section}`;
 }
+const hubPath = n => n === "schedules" ? "/data/schedules/" : OUTSIDE_DOMAIN[n] || "/data/domain/" + n;
 
 // ---------------- setup ----------------
 async function openSetup() {
@@ -1951,6 +2246,7 @@ async function saveSetup() {
 }
 
 // ---------------- boot ----------------
+matchMedia("(max-width: 760px)").addEventListener("change", () => { if (S.tab === "advanced") render(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && (S.sheet != null || (S.setupOpen && S.state?.configured))) closeOverlay(); });
 (() => { const t = localGet("theme"); if (t) document.documentElement.dataset.theme = t; })();
 render();

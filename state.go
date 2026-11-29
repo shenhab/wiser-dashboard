@@ -165,15 +165,33 @@ func itemID(raw json.RawMessage) int64 {
 
 // sectionFor names the cached section a hub path belongs to.
 func sectionFor(path string) string {
-	switch {
-	case strings.HasPrefix(path, "/data/schedules"):
-		return "schedules"
-	case strings.HasPrefix(path, "/data/network"):
-		return "network"
-	case strings.HasPrefix(path, "/data/domain/"):
+	for _, o := range outsideDomain {
+		if strings.HasPrefix(path, o.prefix) {
+			return o.section
+		}
+	}
+	if strings.HasPrefix(path, "/data/domain/") {
 		return strings.SplitN(strings.TrimPrefix(path, "/data/domain/"), "/", 2)[0]
 	}
 	return ""
+}
+
+// outsideDomain maps what a hub keeps outside /data/domain/ to the sections
+// they are kept as, longest prefix first: /data/weather/Forecast before
+// /data/weather/.
+var outsideDomain = []struct{ prefix, section string }{
+	{"/data/weather/Forecast", "weatherForecast"},
+	{"/data/weather", "weather"},
+	{"/data/schedules", "schedules"},
+	{"/data/network", "network"},
+	{"/data/opentherm", "opentherm"},
+	{"/data/openTherm", "openTherm"},
+	{"/data/status", "status"},
+	{"/data/matter/JoinedFabrics", "matterFabrics"},
+	{"/data/matter/State", "matter"},
+	{"/data/services", "services"},
+	{"/data/seasonalComfort", "seasonalComfort"},
+	{"/data/featureflags", "featureflags"},
 }
 
 // parseDomainPath accepts /data/domain/Room and /data/domain/Room/2.
@@ -194,6 +212,7 @@ func parseDomainPath(path string) (section string, id int64, ok bool) {
 	return "", 0, false
 }
 
+// sectionPath is where a section is read on the hub.
 func sectionPath(name string) string {
 	switch name {
 	case "network":
@@ -204,6 +223,25 @@ func sectionPath(name string) string {
 		return "/data/opentherm/"
 	case "status":
 		return "/data/status/"
+	case "openTherm":
+		// The second generation's spelling; the first generation's is above.
+		return "/data/openTherm/"
+	case "weather":
+		return "/data/weather/"
+	case "weatherForecast":
+		return "/data/weather/Forecast"
+	case "matter":
+		// Only the bridge's state, and below its fabrics: /data/matter/ also
+		// holds Certificates, which is no business of the dashboard's.
+		return "/data/matter/State"
+	case "matterFabrics":
+		return "/data/matter/JoinedFabrics"
+	case "services":
+		return "/data/services/"
+	case "seasonalComfort":
+		return "/data/seasonalComfort"
+	case "featureflags":
+		return "/data/featureflags"
 	}
 	// Never "/data/domain/" itself: this hub stalls on responses over ~2.7 KB.
 	return "/data/domain/" + name
@@ -216,7 +254,26 @@ var (
 	// Sections other Wiser hubs may have; probed once, kept if the hub answers.
 	extraCandidates = []string{"UpgradeInfo", "DeviceCapabilityMatrix", "Shutter", "Light", "Moment",
 		"LightSchedule", "ShutterSchedule", "SmartSensor", "PowerTagE", "Equipment", "Bridge"}
+	// What second-generation hubs add (hardware generation 2, firmware 4.x):
+	// the rest of their 41 domain collections, and what they keep outside
+	// them. OpenTherm is theirs under its new spelling, as opentherm above is
+	// the first generation's. Probed like the other candidates.
+	v2Candidates = []string{"Airzone", "Automation", "BinarySensor", "BoilerControl", "BoilerInterface", "ButtonPanel",
+		"EVSE", "FanController", "FeatureCapability", "HeatPump", "HeatingActuator", "LightMotionSensor", "OnOffActuator",
+		"OutdoorMotionSensor", "PTC", "PTE", "SmokeAlarmDevice", "Tariffs", "ThresholdSensor", "UIConfiguration",
+		"UnderFloorHeating", "Weather", "ZigbeeGroup",
+		"openTherm", "weather", "weatherForecast", "matter", "matterFabrics", "seasonalComfort", "featureflags", "services"}
 )
+
+// hubGeneration is the hub's hardware generation, from its System section: 1
+// unless the hub says otherwise.
+func hubGeneration(store *Store) int {
+	var sys struct{ HardwareGeneration int }
+	if json.Unmarshal(store.Snapshot()["System"].Data, &sys) != nil || sys.HardwareGeneration < 1 {
+		return 1
+	}
+	return sys.HardwareGeneration
+}
 
 // Poller rotates through the endpoints. With ~5s per request a fast cycle
 // (rooms, boiler, hot water) completes roughly every 20s.
@@ -250,10 +307,10 @@ func (p *Poller) Extras() []string {
 func (p *Poller) Run(ctx context.Context) {
 	cycle := 0
 	gen := p.hub.gen.Load()
-	probed := false
+	probed, probedV2 := false, false
 	for ctx.Err() == nil {
 		if g := p.hub.gen.Load(); g != gen {
-			gen, cycle, probed = g, 0, false
+			gen, cycle, probed, probedV2 = g, 0, false, false
 			p.store.Clear()
 			p.mu.Lock()
 			p.extras = nil
@@ -272,7 +329,15 @@ func (p *Poller) Run(ctx context.Context) {
 		}
 		if !probed && p.hub.gen.Load() == gen {
 			probed = true
-			p.probeExtras(ctx)
+			p.probe(ctx, extraCandidates)
+		}
+		// What the second generation adds is looked for once the hub has said
+		// it is one; until its System has arrived, it hasn't said.
+		if probed && !probedV2 && p.hub.gen.Load() == gen && p.store.has("System") {
+			probedV2 = true
+			if hubGeneration(p.store) >= 2 {
+				p.probe(ctx, v2Candidates)
+			}
 		}
 		cycle++
 		p.wait(ctx, time.Second)
@@ -338,9 +403,11 @@ func (p *Poller) fetch(ctx context.Context, name string) {
 	}
 }
 
-func (p *Poller) probeExtras(ctx context.Context) {
+// probe asks the hub for sections it may or may not have, and keeps the ones
+// it answers for.
+func (p *Poller) probe(ctx context.Context, names []string) {
 	var found []string
-	for _, name := range extraCandidates {
+	for _, name := range names {
 		r := p.hub.Do(ctx, "GET", sectionPath(name), nil, false)
 		if r.Err == nil && r.Status == 200 && json.Valid(r.Body) {
 			found = append(found, name)
@@ -348,6 +415,6 @@ func (p *Poller) probeExtras(ctx context.Context) {
 		}
 	}
 	p.mu.Lock()
-	p.extras = found
+	p.extras = append(p.extras, found...)
 	p.mu.Unlock()
 }
