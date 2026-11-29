@@ -94,6 +94,16 @@ The tag run doesn't test again (the pull request tested that exact commit), so a
 refused. Contributors don't need to do anything for a release. The public keys in `internal/releasekeys` must not be
 changed without the maintainer: installs only accept updates signed by them.
 
+## Branch protection (maintainer)
+
+`main` requires one status check, **CI passed**, and branches up to date before merging. Don't require the
+individual jobs: CI skips the ones a change can't affect, and a job skipped as a whole reports under its unexpanded
+name (`Installer (${{ matrix.os }})`), so a required `Installer (ubuntu-latest)` never arrives and the pull request
+waits forever. **CI passed** fails if any job failed and passes when the rest were skipped on purpose, and CI checks
+that every job counts towards it. Renaming that job blocks every pull request: change the required check in the
+same breath. When a change to the workflow also needs a change to these settings, make the settings change
+before merging it, while the old checks still run.
+
 ## Licence
 
 The project is under the [MIT licence](LICENSE). By opening a pull request you agree that your contribution is

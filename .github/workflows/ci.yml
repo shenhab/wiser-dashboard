@@ -286,12 +286,33 @@ jobs:
 
   # The one check branch protection requires. Skipped jobs are fine: "changes"
   # skipped them on purpose. A failed or cancelled one fails it.
+  #
+  # Its name, "CI passed", is what branch protection on main asks for: renamed,
+  # or made to skip, it blocks every pull request. Every job but release must be
+  # in its needs, or that job could fail without blocking a merge; the first
+  # step checks that.
   ci-ok:
     name: CI passed
     if: always()
     needs: [changes, check, matter-test, build, install-test]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+      - name: Every job counts towards CI passed
+        run: |
+          # Job ids are the two-space-indented keys under "jobs:".
+          jobs=$(awk '/^jobs:/{on=1; next} on && /^  [a-z][a-z0-9-]*:$/{sub(/:$/,""); print $1}' .github/workflows/ci.yml)
+          # ci-ok's needs as ",changes,check,...,": whole names only.
+          needs=$(awk '/^  ci-ok:/{on=1} on && /^    needs:/{print; exit}' .github/workflows/ci.yml | sed 's/.*needs://' | tr -d '[] ')
+          missing=""
+          for j in $jobs; do
+            case "$j" in ci-ok | release) continue ;; esac
+            case ",$needs," in *",$j,"*) ;; *) missing="$missing $j" ;; esac
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::not in the needs of ci-ok, so they can fail without blocking a merge:$missing"
+            exit 1
+          fi
       - name: Every job passed or was skipped on purpose
         env:
           RESULTS: ${{ toJSON(needs) }}
